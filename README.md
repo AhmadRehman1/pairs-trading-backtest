@@ -61,6 +61,39 @@ across both studies as trials.
 
 ![Study 2 variants](results/study2/figures/variant_sharpes.png)
 
+## Study 3: strict selection on a wide universe, plus a forward test (pre-registered)
+
+Study 2's one promising pattern was strict selection: Benjamini-Hochberg false-discovery control
+plus a persistence filter. It beat random entry timing, but it found too few pairs. Study 3
+([pre-registration](docs/preregistration_study3.md), [note](docs/research_note_study3.pdf))
+tests the obvious fix: apply the same rule to a much wider universe. That universe is the S&P 500,
+MidCap 400 and SmallCap 600, plus 143 ETFs in 19 groups, with per-bucket costs.
+
+**Part A, the historical replication (2011–2026):**
+
+| | |
+|---|---|
+| Tests per window (median) | ~101,700 (13× Study 2) |
+| BH p-value threshold (median) | 3.4 × 10⁻⁶ |
+| Pairs selected, 32 windows | 42, of which 20 are in mid-2020; none in 19 windows |
+| Trades | 88 (5.5 a year) |
+| Mean net return per trade | +4.9 bp (sd 245 bp), clustered t = 0.18 |
+| 2020–21 vs. everything else | +21.8 bp vs. −22.1 bp per trade |
+| Placebo percentile (contrarian / coin flip) | 78 / 73 (Study 2: 99.7+) |
+
+The widening backfired. The multiple-testing threshold scales with the number of tests, and
+genuinely cointegrated pairs did not become 13 times more common. Study 2's random-timing result
+does not replicate.
+
+**Part B, the forward test.** Decisions start at the 31 December 2026 close and are frozen to
+git before any outcome exists. The registered sample size is **N\* = 62,445 trades**, because the
+historical edge is tiny relative to trade noise. At about 5.5 trades a year, roughly 28 trades will
+have closed by the 2031 deadline, so the test has about **6% power**. The forward test runs
+as registered, but it cannot confirm the hypothesis on any practical horizon.
+
+**Across all three studies:** every positive result is confined to a single episode, and nothing
+survives realistic costs plus honest multiple-testing control.
+
 ## What the code does
 
 | Step | Where |
@@ -99,6 +132,28 @@ prices and the ETF prices:
 python research2.py
 ```
 
+Study 3 Part A takes about 40 minutes; `--reuse` skips the walk-forward if the cached result exists:
+
+```bash
+python research3.py
+```
+
+The forward test is run with `forward.py`. Run `update` after each trading day's close from
+31 December 2026 onward, and commit `results/study3/forward/` each time. `evaluate` refuses to
+run until N\* trades have closed or the 31 December 2031 deadline has passed.
+
+```bash
+python forward.py update
+```
+
+```bash
+python forward.py status
+```
+
+```bash
+python forward.py evaluate
+```
+
 ```bash
 python -m pytest -q
 ```
@@ -119,9 +174,11 @@ python docs/build_note.py
 pairs/            research library (data, universes, stats, backtest, analytics, placebo, plots)
 research.py       Study 1: end-to-end run producing every table and figure in note 1
 research2.py      Study 2: pre-registered variants, writes results/study2/
+research3.py      Study 3 Part A: wide-universe replication, writes results/study3/partA/
+forward.py        Study 3 Part B: frozen forward test (update / status / evaluate)
 tests/            unit tests
 results/          tables, figures and summary.json from the latest run
-docs/             research notes (Markdown + PDF), Study 2 pre-registration, build script
+docs/             research notes 1-3 (Markdown + PDF), Study 2 and 3 pre-registrations, build script
 legacy/           the original KO/PEP single-pair study and its charts
 ```
 
