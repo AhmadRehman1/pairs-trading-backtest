@@ -41,12 +41,22 @@ def _adf_tstat_columns(E: np.ndarray, lags: int = 1) -> np.ndarray:
     p = X.shape[2]
     XtX = np.einsum("nmi,nmj->mij", X, X)         # (m, p, p)
     Xty = np.einsum("nmi,nm->mi", X, y)           # (m, p)
+    # Degenerate columns (a constant series, or two identical series) make XtX singular.
+    # They carry no information about cointegration: return NaN for them, not a crash.
+    det = np.linalg.det(XtX)
+    bad = ~np.isfinite(det) | (np.abs(det) < 1e-20)
+    if bad.any():
+        XtX = XtX.copy()
+        XtX[bad] = np.eye(p)
     XtX_inv = np.linalg.inv(XtX)
     b = np.einsum("mij,mj->mi", XtX_inv, Xty)     # (m, p)
     resid = y - np.einsum("nmi,mi->nm", X, b)
     s2 = (resid ** 2).sum(axis=0) / (n - p)
     se_g = np.sqrt(s2 * XtX_inv[:, 0, 0])
-    return b[:, 0] / se_g
+    with np.errstate(invalid="ignore", divide="ignore"):
+        t = b[:, 0] / se_g
+    t[bad] = np.nan
+    return t
 
 
 def engle_granger_matrix(logp: pd.DataFrame, lags: int = 1) -> pd.DataFrame:
@@ -152,7 +162,8 @@ def ssd_matrix(prices: pd.DataFrame) -> pd.DataFrame:
 
 def benjamini_hochberg(pvalues: np.ndarray, q: float = 0.05) -> int:
     """Number of discoveries at false discovery rate q (Benjamini-Hochberg, 1995)."""
-    p = np.sort(np.asarray(pvalues))
+    p = np.sort(np.asarray(pvalues, dtype=float))
+    p = p[np.isfinite(p)]
     m = len(p)
     if m == 0:
         return 0

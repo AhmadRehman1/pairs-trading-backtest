@@ -133,7 +133,7 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config,
             "n_bonferroni": int((allp < 0.05 / max(len(allp), 1)).sum()),
         })
     if cfg.selection == "coint" and cfg.fdr_q is not None and not cand.empty:
-        p_sorted = np.sort(allp)
+        p_sorted = np.sort(allp[np.isfinite(allp)])
         k = stats.benjamini_hochberg(allp, cfg.fdr_q)
         threshold = p_sorted[k - 1] if k > 0 else -1.0
         cand = cand[cand["pvalue"] <= threshold]
