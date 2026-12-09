@@ -270,7 +270,8 @@ def _kalman_loglik(y, x, alpha0, beta0, ve, delta, burn):
 # ---------------------------------------------------------------------------
 def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
                mu: float, sigma: float, max_hold: int | None, cfg: Config,
-               z: np.ndarray | None = None, beta_path: np.ndarray | None = None):
+               z: np.ndarray | None = None, beta_path: np.ndarray | None = None,
+               leg_costs: tuple | None = None):
     """
     Simulate one pair over a trading window.
 
@@ -283,6 +284,10 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
     traded = np.zeros(T)
     short = np.zeros(T)
     is_open = np.zeros(T, dtype=bool)
+    cost = np.zeros(T)              # only filled when leg_costs is given (Study 3)
+    ca = cb = ba = bb = 0.0
+    if leg_costs is not None:        # (side bps A, side bps B, borrow bps/yr A, borrow B)
+        ca, cb, ba, bb = (c / 1e4 for c in leg_costs)
     trades = []
 
     if z is None:
@@ -307,6 +312,7 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
                 # marked yesterday. Conservative but unbiased.
                 va, vb = leg_values(i - 1)
                 traded[i - 1] += abs(va) + abs(vb)
+                cost[i - 1] += abs(va) * ca + abs(vb) * cb
                 trades[-1].update(exit_idx=i - 1, reason="data gap")
                 pos = 0
                 continue
@@ -314,6 +320,7 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
             va1, vb1 = leg_values(i)
             gross[i] = (va1 - va0) + (vb1 - vb0)
             short[i] = -min(va0, 0) - min(vb0, 0)      # short notional held overnight
+            cost[i] += (-min(va0, 0) * ba - min(vb0, 0) * bb) / 252
             held += 1
 
         if np.isnan(z[i]):
@@ -331,6 +338,7 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
                 wa, wb = pos / (1 + b), -pos * b / (1 + b)
                 ea, eb = pa[i], pb[i]
                 traded[i] += 1.0
+                cost[i] += abs(wa) * ca + abs(wb) * cb
                 trades.append({"entry_idx": i, "dir": pos, "entry_z": z[i], "beta": b})
         else:
             is_open[i] = True
@@ -346,6 +354,7 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
             if reason:
                 va, vb = leg_values(i)
                 traded[i] += abs(va) + abs(vb)
+                cost[i] += abs(va) * ca + abs(vb) * cb
                 trades[-1].update(exit_idx=i, reason=reason)
                 pos = 0
                 is_open[i] = False
@@ -360,6 +369,9 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
         t["traded"] = traded[t["entry_idx"]] + (traded[t["exit_idx"]]
                                                  if t["exit_idx"] != t["entry_idx"] else 0)
         t["short_days"] = short[t["entry_idx"] + 1: t["exit_idx"] + 1].sum()
+        t["cost"] = cost[t["entry_idx"]: t["exit_idx"] + 1].sum()
+    if leg_costs is not None:
+        return gross, traded, short, is_open, trades, cost
     return gross, traded, short, is_open, trades
 
 
@@ -376,8 +388,10 @@ def max_hold_for(half_life: float, cfg: Config) -> int | None:
 # ---------------------------------------------------------------------------
 def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
                  verbose: bool = True, persistence: bool = False,
-                 universe_fn=None, start_date: str | None = None) -> Result:
+                 universe_fn=None, start_date: str | None = None,
+                 costs: dict | None = None) -> Result:
     """
+    costs: optional {ticker: (side bps, borrow bps/yr)}; adds a per-leg "cost" column.
     universe_fn(date) -> constituents rows eligible on that date. Defaults to current
     constituents filtered by date added (Study 1). start_date drops earlier price history.
     """
@@ -414,6 +428,7 @@ def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
 
         T = len(t_dates)
         g = np.zeros(T); tr = np.zeros(T); sh = np.zeros(T); n_open = np.zeros(T)
+        cc = np.zeros(T)
         pers_p = []
         for k, r in top.iterrows():
             pa = prices.loc[t_dates, r["y"]].values
@@ -429,8 +444,14 @@ def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
                     delta, ve = kalman_mle(ly[:F], lx[:F], r["alpha"], r["beta"], ve)
                 zz, bb = kalman_hedge(ly, lx, r["alpha"], r["beta"], ve, delta)
                 zk, bk = zz[F:], bb[F:]
-            gg, tt, ss, oo, trades = trade_pair(pa, pb, r["beta"], r["alpha"],
-                                                r["mu"], r["sigma"], mh, cfg, zk, bk)
+            lc = None
+            if costs is not None:
+                lc = (*costs[r["y"]][:1], *costs[r["x"]][:1], costs[r["y"]][1], costs[r["x"]][1])
+            out = trade_pair(pa, pb, r["beta"], r["alpha"], r["mu"], r["sigma"], mh, cfg,
+                             zk, bk, lc)
+            gg, tt, ss, oo, trades = out[:5]
+            if costs is not None:
+                cc += out[5]
             g += gg; tr += tt; sh += ss; n_open += oo
             paths[(period, k)] = {"pa": pa, "pb": pb, "beta": r["beta"], "alpha": r["alpha"],
                                   "mu": r["mu"], "sigma": r["sigma"], "z": zk,
@@ -443,7 +464,7 @@ def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
                     "exit_date": t_dates[t["exit_idx"]], "days": t["days"],
                     "dir": t["dir"], "entry_z": t["entry_z"], "reason": t["reason"],
                     "gross": t["gross"], "traded": t["traded"],
-                    "short_days": t["short_days"],
+                    "short_days": t["short_days"], "cost": t.get("cost", np.nan),
                     "entry_idx": t["entry_idx"], "exit_idx": t["exit_idx"],
                 })
             extra = {}
@@ -464,6 +485,7 @@ def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
         n_slots = cfg.n_pairs
         daily_frames.append(pd.DataFrame({
             "gross": g / n_slots, "traded": tr / n_slots, "short": sh / n_slots,
+            "cost": cc / n_slots,
             "n_open": n_open, "n_selected": len(top), "period": period,
         }, index=t_dates))
         if pers_p:

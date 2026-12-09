@@ -144,3 +144,23 @@ def test_deflated_sharpe_penalises_many_trials():
     few = an.deflated_sharpe(r, trials[:2])
     many = an.deflated_sharpe(r, trials)
     assert many["dsr"] < few["dsr"] <= few["psr"] + 1e-9
+
+
+def test_fast_mackinnonp_matches_statsmodels():
+    from statsmodels.tsa.adfvalues import mackinnonp
+    ts = np.array([-8.0, -4.2, -3.37, -2.86, -1.5, 0.0, 1.2])
+    exact = np.array([mackinnonp(t, regression="c", N=2) for t in ts])
+    assert np.allclose(stats.fast_mackinnonp(ts), exact, atol=1e-6)
+
+
+def test_leg_costs_entry_exit_and_borrow():
+    pa = [100, 100, 103, 103, 100, 100]
+    pb = [100] * 6
+    out = bt.trade_pair(np.array(pa, float), np.array(pb, float), 1.0, 0.0, 0.0, 0.01, None,
+                        bt.Config(hold_rule="none"), leg_costs=(10.0, 20.0, 252.0, 0.0))
+    *_, trades, cost = out
+    t = trades[0]                        # short A (weight .5), long B (.5); entry day 2
+    assert cost[2] == pytest.approx(0.5 * 10e-4 + 0.5 * 20e-4)
+    # borrow on A's short leg (value .5) at 252bp/yr = 1bp/day, on days 3 and 4
+    assert cost[3] == pytest.approx(0.5 * 1e-4)
+    assert t["cost"] == pytest.approx(cost[2:t["exit_idx"] + 1].sum())

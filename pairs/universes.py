@@ -170,3 +170,81 @@ def build_etf_universe() -> tuple[pd.DataFrame, pd.DataFrame]:
     cons = pd.DataFrame(rows)
     px = load_prices(cons["yahoo"].tolist(), start="2001-01-01", name="prices_etf")
     return cons, px
+
+
+# ---------------------------------------------------------------------------
+# Study 3: S&P 1500 + wide ETF list (frozen in docs/preregistration_study3.md)
+# ---------------------------------------------------------------------------
+ETF_GROUPS_WIDE = {
+    "Technology": "XLK VGT IYW SMH SOXX IGV FDN",
+    "Financials": "XLF VFH IYF KBE KRE IAI KIE",
+    "Health care": "XLV VHT IYH IBB XBI IHI",
+    "Energy": "XLE VDE IYE XOP OIH AMLP",
+    "Industrials": "XLI VIS IYJ ITA IYT",
+    "Consumer discretionary": "XLY VCR IYC XRT XHB ITB",
+    "Consumer staples": "XLP VDC IYK",
+    "Utilities": "XLU VPU IDU",
+    "Materials": "XLB VAW IYM XME",
+    "Real estate": "XLRE VNQ IYR REM",
+    "Communication": "XLC VOX IYZ",
+    "Developed countries": "EWA EWC EWD EWG EWH EWI EWJ EWK EWL EWN EWO EWP EWQ EWS EWU EIS EWY EWT",
+    "Emerging countries": "EWZ EWW EZA EWM EIDO EPHE THD TUR ECH EPOL INDA MCHI EPU",
+    "International broad": "EFA VEA EEM VWO VGK EZU AAXJ ACWX",
+    "Treasuries": "SHY IEI IEF TLH TLT GOVT SCHO SCHR",
+    "Credit": "LQD VCIT VCSH IGIB HYG JNK SHYG EMB",
+    "Other bonds": "AGG MBB TIP SCHP MUB BNDX",
+    "Commodities": "GLD SLV GDX GDXJ USO BNO DBC DBA UNG PPLT",
+    "US size and style": "SPY QQQ DIA IWM MDY IJR IWD IWF IVE IVW VTV VUG VB VO MTUM USMV QUAL VLUE",
+}
+
+# Pre-registered cost schedule: (per-side bps, borrow bps per year)
+COST_BUCKETS = {"ETF": (2.0, 50.0), "SP500": (3.0, 50.0), "SP400": (6.0, 50.0),
+                "SP600": (11.0, 100.0)}
+
+WIKI_LISTS = {"SP400": "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies",
+              "SP600": "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies"}
+
+
+def _fetch_index_list(url: str) -> pd.DataFrame:
+    html = requests.get(url, headers=HEADERS, timeout=30).text
+    tables = pd.read_html(io.StringIO(html))
+    raw = next(t for t in tables if "Symbol" in t.columns and "GICS Sector" in t.columns)
+    df = pd.DataFrame({
+        "ticker": raw["Symbol"].astype(str).str.strip(),
+        "name": raw["Security"],
+        "sector": raw["GICS Sector"],
+        "sub_industry": raw["GICS Sub-Industry"],
+        "cik": raw["CIK"].astype(str) if "CIK" in raw.columns else raw["Security"].astype(str),
+    })
+    df["yahoo"] = df["ticker"].str.replace(".", "-", regex=False)
+    return df
+
+
+def load_wide_constituents(snapshot: str = "wide_constituents.csv", refresh: bool = False):
+    """
+    S&P 1500 stocks plus the wide ETF list, one row per instrument, with the columns the
+    engine needs (yahoo, sector = pairing group, cik = issuer key, bucket = cost bucket).
+    Saved as a snapshot so that a forward decision can record exactly what it used.
+    """
+    path = DATA_DIR / snapshot
+    if path.exists() and not refresh:
+        return pd.read_csv(path, dtype={"cik": str})
+    sp500 = load_constituents(refresh=refresh).assign(bucket="SP500")
+    sp500["cik"] = sp500["cik"].astype(str)
+    parts = [sp500[["ticker", "yahoo", "name", "sector", "sub_industry", "cik", "bucket"]]]
+    for bucket, url in WIKI_LISTS.items():
+        parts.append(_fetch_index_list(url).assign(bucket=bucket))
+    stocks = pd.concat(parts, ignore_index=True)
+    # A stock listed in two indices (rare, around rebalances) keeps its larger-cap bucket.
+    stocks = stocks.drop_duplicates("yahoo", keep="first")
+    etfs = pd.DataFrame([{"ticker": t, "yahoo": t, "name": t, "sector": f"ETF: {g}",
+                          "sub_industry": f"ETF: {g}", "cik": f"ETF:{t}", "bucket": "ETF"}
+                         for g, ts in ETF_GROUPS_WIDE.items() for t in ts.split()])
+    cons = pd.concat([stocks, etfs], ignore_index=True)
+    cons.to_csv(path, index=False)
+    return cons
+
+
+def cost_map(cons: pd.DataFrame) -> dict:
+    """yahoo ticker -> (per-side bps, borrow bps per year), from the frozen schedule."""
+    return {y: COST_BUCKETS[b] for y, b in zip(cons["yahoo"], cons["bucket"])}
