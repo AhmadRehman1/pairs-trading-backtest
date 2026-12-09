@@ -205,3 +205,22 @@ def pit_coverage_chart(cov: pd.DataFrame, path):
     ax.set_ylim(40, 102)
     ax.legend(fontsize=7.5, loc="lower right")
     _save(fig, path)
+
+
+# ---------------------------------------------------------------------------
+# Study 3
+# ---------------------------------------------------------------------------
+def fdr_squeeze(scr: pd.DataFrame, path):
+    """Two panels on separate axes (no dual axis): BH threshold, and pairs selected."""
+    x = pd.to_datetime(scr["decision_date"])
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(6.4, 3.6), sharex=True,
+                                 gridspec_kw={"height_ratios": [1.3, 1]})
+    thr = scr["fdr_threshold"].where(scr["fdr_threshold"] > 0)
+    a1.plot(x, thr, color=BLUE, marker="o", ms=3)
+    a1.set_yscale("log")
+    a1.set_ylabel("BH p-value\nthreshold")
+    a1.set_title(f"Strict selection on ~{scr['n_tests'].median() / 1e3:.0f}k tests per window "
+                 "leaves almost nothing to trade")
+    a2.bar(x, scr["n_selected"], width=100, color=ORANGE)
+    a2.set_ylabel("Pairs selected\n(of 50 slots)")
+    _save(fig, path)

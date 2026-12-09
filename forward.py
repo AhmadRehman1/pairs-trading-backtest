@@ -199,6 +199,10 @@ def cmd_status(root: Path, first: str):
 
 def cmd_evaluate(root: Path, first: str, force_test: bool = False):
     P = paths(root)
+    if not (P["ledger"] / "trades.csv").exists():
+        print(f"No forward ledger yet. The first decision is the close of {first}; "
+              "run `python forward.py update` after that date.")
+        return
     trades = pd.read_csv(P["ledger"] / "trades.csv", parse_dates=["entry_date", "exit_date"])
     daily = pd.read_csv(P["ledger"] / "daily.csv", index_col=0, parse_dates=True)
     n_star = load_n_star(root)
@@ -208,11 +212,17 @@ def cmd_evaluate(root: Path, first: str, force_test: bool = False):
         print(f"Not triggered: {len(closed)} of {n_star} trades closed, deadline {DEADLINE}. "
               "Refusing to test (pre-registered: no interim significance decisions).")
         return
-    res = sm.OLS(closed["net"].values, np.ones(len(closed))).fit(
-        cov_type="cluster", cov_kwds={"groups": closed["period"].values})
+    n_clusters = closed["period"].nunique()
+    if n_clusters >= 2:
+        res = sm.OLS(closed["net"].values, np.ones(len(closed))).fit(
+            cov_type="cluster", cov_kwds={"groups": closed["period"].values})
+        se_type = "clustered by trading window"
+    else:   # clustering needs >= 2 clusters; fall back and say so
+        res = sm.OLS(closed["net"].values, np.ones(len(closed))).fit()
+        se_type = "iid (only one trading window; clustering impossible)"
     t = float(res.tvalues[0])
     out = {"closed_trades": len(closed), "mean_net_bp": float(closed["net"].mean() * 1e4),
-           "t_clustered": t, "p_one_sided": float(1 - norm.cdf(t)),
+           "t": t, "se_type": se_type, "p_one_sided": float(1 - norm.cdf(t)),
            "H3_supported": bool(1 - norm.cdf(t) < 0.05)}
     cons_now = universes.load_wide_constituents()
     prices = fresh_prices(cons_now["yahoo"].tolist(), "eval")

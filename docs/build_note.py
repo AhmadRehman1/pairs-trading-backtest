@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent
-NOTES = ["research_note", "research_note_study2"]
+NOTES = ["research_note", "research_note_study2", "research_note_study3"]
 
 CSS = """
 @page { size: A4; margin: 16mm 17mm 16mm 17mm; }

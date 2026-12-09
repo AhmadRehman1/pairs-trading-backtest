@@ -1,7 +1,7 @@
 """
 Study 3, Part A: historical replication of the frozen Study 3 strategy (NOT confirmatory).
 
-    python research3.py
+    python research3.py            # add --reuse to skip the walk-forward if cached
 
 Per docs/preregistration_study3.md, the results are used only to
   1. apply the stop rule (mean net per-trade return <= 0 -> no forward test),
@@ -14,6 +14,8 @@ Nothing here changes the strategy. Writes results/study3/partA/.
 from __future__ import annotations
 
 import json
+import pickle
+import sys
 from math import ceil
 from pathlib import Path
 
@@ -52,8 +54,13 @@ def main():
     print(f"Universe: {len(cons)} instruments; prices for "
           f"{int(prices.notna().any().sum())}")
 
-    res = bt.walk_forward(prices, cons, STUDY3, persistence=True,
-                          universe_fn=lambda d: cons, costs=costs)
+    cache = ROOT / "data" / "study3_partA_result.pkl"     # data/ is git-ignored
+    if cache.exists() and "--reuse" in sys.argv:
+        res = pickle.loads(cache.read_bytes())
+    else:
+        res = bt.walk_forward(prices, cons, STUDY3, persistence=True,
+                              universe_fn=lambda d: cons, costs=costs)
+        cache.write_bytes(pickle.dumps(res))
     tr, d = res.trades.copy(), res.daily
     tr["net"] = tr["gross"] - tr["cost"]
     tr["bucket_y"] = tr["y"].map(dict(zip(cons["yahoo"], cons["bucket"])))
@@ -95,7 +102,8 @@ def main():
         "median_tests_per_window": float(res.screening["n_tests"].median()),
         "median_fdr_threshold": float(res.screening["fdr_threshold"].median()) if "fdr_threshold" in res.screening else None,
         "oos_coint_rate": float((res.selections["oos_pvalue"] < 0.05).mean()) if len(res.selections) else None,
-        "trades_by_bucket": tr.groupby(["bucket_y", "bucket_x"]).size().rename(lambda t: "/".join(t)).to_dict() if n else {},
+        "trades_by_bucket": {f"{a}/{b}": int(v) for (a, b), v in
+                             tr.groupby(["bucket_y", "bucket_x"]).size().items()} if n else {},
         "trades_by_group": tr["sector"].value_counts().to_dict() if n else {},
         "placebo_pct_contrarian": pl["contrarian"]["percentile"] if pl else None,
         "placebo_pct_coinflip": pl["coin flip"]["percentile"] if pl else None,
@@ -109,6 +117,17 @@ def main():
     })
     yearly.to_csv(OUT / "yearly.csv")
     (OUT / "yearly.md").write_text(yearly.to_markdown(floatfmt=".4f"))
+    scr = res.screening.copy()
+    scr["n_selected"] = scr["period"].map(res.selections.groupby("period").size()).fillna(0)
+    plots.fdr_squeeze(scr, OUT / "fdr_squeeze.png")
+    # Power of the forward test at the deadline, at the historical trade rate
+    from scipy.stats import norm as _norm
+    n_deadline = (n / years) * 5.0          # Jan 2027 - Dec 2031
+    for lab, mu in (("half_edge", 0.5 * mu_h), ("full_edge", mu_h)):
+        summary[f"power_at_deadline_{lab}"] = float(
+            1 - _norm.cdf(1.645 - mu / sd_h * np.sqrt(n_deadline))) if not stop else None
+    summary["expected_trades_by_deadline"] = n_deadline
+    (OUT / "summary.json").write_text(json.dumps(summary, indent=2, default=str))
     if n:
         plots.equity_and_drawdown(d["gross"], net_daily, OUT / "equity.png",
                                   "(bucketed costs)")
