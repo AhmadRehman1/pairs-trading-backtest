@@ -33,6 +33,34 @@ anything survives costs, a placebo test and factor adjustment.
 
 ![Equity curve](results/figures/equity_drawdown.png)
 
+## Study 2: can the selection step be fixed? (pre-registered)
+
+**Note: [`docs/research_note_study2.pdf`](docs/research_note_study2.pdf)**. The plan,
+[`docs/preregistration_study2.md`](docs/preregistration_study2.md), was committed before
+any Study 2 code ran.
+
+Eight pre-registered variants were tested: sub-industry pairing, a 2-year persistence filter,
+false-discovery-rate control, a Kalman hedge ratio, a point-in-time (survivorship-corrected)
+universe, and a 60-ETF universe with and without persistence. The bar for success was a
+Newey-West *t* ≥ 2 **and** a deflated Sharpe ratio ≥ 0.95, counting all 23 specifications
+across both studies as trials.
+
+- **No variant passes.** The best are ETFs + persistence (net Sharpe 0.35, *t* = 1.95,
+  DSR 0.32) and FDR selection (0.53, *t* = 1.79, DSR 0.64). The best of 23 zero-edge
+  strategies would be expected to show a Sharpe ratio of about 0.44 by chance.
+- **Strict selection makes the signal real but rare.** The ±2σ entry beats 99.7–99.96% of
+  random-timing placebos (it was at the 21st percentile in Study 1), with breakevens of
+  18–51 bp. But those variants trade only 69–127 times in 16–25 years.
+- **Cointegration still doesn't persist.** At most 12% of selected pairs stay cointegrated
+  out of sample.
+- **Edges decay.** ETF pairs earned a Sharpe ratio of about 0.5 in 2002–2010 and nothing
+  since. FDR's profit comes almost entirely from 2020–21.
+- **Survivorship correction changes little.** Net Sharpe moves from −0.04 to 0.07.
+- **Deviation from the plan.** The pre-registered Kalman spec mis-scaled its signal (69
+  trades in 16 years). An MLE-tuned version is reported as exploratory.
+
+![Study 2 variants](results/study2/figures/variant_sharpes.png)
+
 ## What the code does
 
 | Step | Where |
@@ -63,6 +91,14 @@ and 5,000 placebo draws, takes about 8 minutes. `python research.py --quick` ski
 grid. Outputs go to `results/tables/` (CSV and Markdown), `results/figures/` and
 `results/summary.json`. Results will drift slightly as the sample extends.
 
+Study 2 needs Study 1's outputs and takes about 30 minutes, mostly the persistence filter and
+the placebo tests. It also downloads the point-in-time membership file, the former members'
+prices and the ETF prices:
+
+```bash
+python research2.py
+```
+
 ```bash
 python -m pytest -q
 ```
@@ -80,17 +116,18 @@ python docs/build_note.py
 ## Repository layout
 
 ```
-pairs/            research library (data, stats, backtest, analytics, placebo, plots)
-research.py       end-to-end run producing every table and figure in the note
+pairs/            research library (data, universes, stats, backtest, analytics, placebo, plots)
+research.py       Study 1: end-to-end run producing every table and figure in note 1
+research2.py      Study 2: pre-registered variants, writes results/study2/
 tests/            unit tests
 results/          tables, figures and summary.json from the latest run
-docs/             research note (Markdown source + PDF) and build script
+docs/             research notes (Markdown + PDF), Study 2 pre-registration, build script
 legacy/           the original KO/PEP single-pair study and its charts
 ```
 
 ## Main limitations
 
-The universe is survivorship-biased: it uses today's constituents, so companies that have left
-the index are missing. This probably flatters the results, which only strengthens the negative
-conclusion. Fills are at the close with fixed costs and no market impact. Sixteen years of data
+Study 1's universe is survivorship-biased: it uses today's constituents. Study 2's point-in-time
+re-run (V6) adds the former members that Yahoo still prices and finds no material change.
+Fully delisted names are still missing. Fills are at the close with fixed costs and no market impact. Sixteen years of data
 cannot tell a true Sharpe ratio of 0.2 from zero. See section 5 of the note.
