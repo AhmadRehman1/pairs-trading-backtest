@@ -1,5 +1,5 @@
 """
-Build docs/research_note.pdf from docs/research_note.md.
+Build the PDF research notes in docs/ from their Markdown sources.
 
     python docs/build_note.py
 
@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent
-SRC, HTML, PDF = DOCS / "research_note.md", DOCS / "research_note.html", DOCS / "research_note.pdf"
+NOTES = ["research_note", "research_note_study2"]
 
 CSS = """
 @page { size: A4; margin: 16mm 17mm 16mm 17mm; }
@@ -28,7 +28,9 @@ p { margin: 0 0 5pt 0; text-align: justify; hyphens: auto; }
             margin: 4pt 0 8pt 0; }
 table { border-collapse: collapse; font-size: 8pt; margin: 3pt auto 4pt auto; width: auto;
         font-family: "Inter", "Helvetica Neue", Arial, sans-serif; break-inside: avoid; }
-th, td { padding: 1.1pt 7pt; white-space: nowrap; text-align: right; border-bottom: 0.4pt solid #e2e2e2; }
+td { white-space: nowrap; }
+td:last-child { white-space: normal; }
+th, td { padding: 1.1pt 6pt; text-align: right; border-bottom: 0.4pt solid #e2e2e2; }
 th { border-bottom: 0.9pt solid #666; font-weight: 600; }
 td:first-child, th:first-child { text-align: left; }
 .cap { font-size: 8.2pt; color: #555; text-align: left; margin: 1pt 0 7pt 0; }
@@ -46,6 +48,11 @@ code { font-size: 8.6pt; }
 
 
 def main():
+    for name in NOTES:
+        build(DOCS / f"{name}.md", DOCS / f"{name}.html", DOCS / f"{name}.pdf")
+
+
+def build(SRC, HTML, PDF):
     (DOCS / "note.css").write_text(CSS)
     subprocess.run(["pandoc", str(SRC), "-o", str(HTML), "--standalone",
                     "--css", "note.css", "--embed-resources",
