@@ -42,6 +42,13 @@ VARIANTS = {
     "V7b ETFs + persistence": dict(cfg=bt.variant(PRIMARY, persist_lags=(126, 252)),
                                    universe="etf"),
 }
+# Added after results were seen (see note): the pre-registered Kalman spec set the
+# observation variance to the spread's level variance, so standardised forecast errors
+# almost never reached 2. Reported separately, never counted as a pre-registered pass,
+# but included in the trial count for every deflated Sharpe ratio.
+EXPLORATORY = {
+    "X1 Kalman, MLE-tuned (exploratory)": dict(cfg=bt.variant(PRIMARY, hedge="kalman_mle")),
+}
 
 
 def save(df, name, fmt=".4f"):
@@ -83,7 +90,7 @@ def main():
     save(pit_report["status"].value_counts().to_frame("tickers"), "pit_former_members", ".0f")
 
     results, rows, oos = {}, {}, {}
-    for name, spec in VARIANTS.items():
+    for name, spec in {**VARIANTS, **EXPLORATORY}.items():
         print(f"\n{name}")
         cfg, uni = spec["cfg"], spec.get("universe")
         if uni == "pit":
@@ -139,7 +146,9 @@ def main():
     dsr = {k: an.deflated_sharpe(oos[k], trials) for k in oos}
     tab["psr"] = [dsr[k]["psr"] for k in tab.index]
     tab["dsr"] = [dsr[k]["dsr"] for k in tab.index]
-    tab["passes"] = (tab["t_nw_net"].astype(float) >= 2) & (tab["dsr"] >= 0.95)
+    tab["pre_registered"] = [k in VARIANTS for k in tab.index]
+    tab["passes"] = ((tab["t_nw_net"].astype(float) >= 2) & (tab["dsr"] >= 0.95)
+                     & tab["pre_registered"])
     save(tab, "variants")
     sr0 = next(iter(dsr.values()))["sr0_annual"]
 
@@ -163,9 +172,20 @@ def main():
     # Figures
     plots.variant_sharpes(tab, p1, sr0, FIG / "variant_sharpes.png")
     plots.persistence_bars(tab, FIG / "persistence.png")
-    plots.variant_equity({k: oos[k] for k in ["V2 Persistence", "V4 Sub-industry + persistence",
-                                              "V5 Kalman hedge", "V7 ETFs"]},
+    plots.variant_equity({k: oos[k] for k in ["V3 FDR", "X1 Kalman, MLE-tuned (exploratory)",
+                                              "V7 ETFs", "V7b ETFs + persistence"]},
                          FIG / "variant_equity.png")
+
+    # Exploratory: sub-periods, to see whether any edge is stable or decaying
+    sub = {}
+    for k, r in oos.items():
+        for lab, (a_, b_) in {"2002-2010": ("2002", "2010"), "2011-2018": ("2011", "2018"),
+                              "2019-2026": ("2019", "2026")}.items():
+            x = r.loc[a_:b_]
+            if len(x) > 250:
+                sub.setdefault(k, {})[f"{lab} Sharpe"] = x.mean() / x.std() * np.sqrt(252)
+                sub[k][f"{lab} t"] = an.newey_west_t(x)
+    save(pd.DataFrame(sub).T, "subperiods")
     plots.pit_coverage_chart(coverage, FIG / "pit_coverage.png")
 
     summary = {"variants": tab.to_dict(orient="index"), "sr0_annual": sr0,

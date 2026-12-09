@@ -143,24 +143,23 @@ def holding_vs_half_life(trades: pd.DataFrame, path):
 # Study 2
 # ---------------------------------------------------------------------------
 def variant_sharpes(tab: pd.DataFrame, primary_row: pd.Series, sr0_annual: float, path):
-    """Net Sharpe with an approximate 95% interval (SR +/- 1.96 / sqrt(years))."""
+    """Net Sharpe with a 95% interval implied by the Newey-West t-statistic
+    (SE = SR / t), so the interval agrees with the autocorrelation-robust tests."""
     names = ["Study 1 primary"] + list(tab.index)
-    sr = [primary_row["net_sharpe"]] + list(tab["net_sharpe"].astype(float))
-    years = [16.0] + [
-        (pd.Timestamp("2026-12-08") - pd.Timestamp(s)).days / 365.25 for s in tab["start"]]
-    half = [1.96 / np.sqrt(y) for y in years]
-    fig, ax = plt.subplots(figsize=(6.4, 3.3))
+    sr = np.array([primary_row["net_sharpe"]] + list(tab["net_sharpe"].astype(float)))
+    t = np.array([primary_row["t_nw_net"]] + list(tab["t_nw_net"].astype(float)))
+    half = 1.96 * np.abs(sr / t)
+    fig, ax = plt.subplots(figsize=(6.4, 3.5))
     y = np.arange(len(names))[::-1]
     ax.errorbar(sr, y, xerr=half, fmt="o", color=BLUE, ecolor=BLUE, elinewidth=1.4,
                 capsize=3, ms=5)
-    ax.plot(sr[0], y[0], "o", color=ORANGE, ms=6)
     ax.axvline(0, color=INK2, lw=0.8)
     ax.axvline(sr0_annual, color=ORANGE, lw=1.2, ls="--")
-    ax.text(sr0_annual, y[0] + 0.55, f" best-of-N under null: {sr0_annual:.2f}", fontsize=7.5,
-            color=INK, va="bottom")
-    ax.set_yticks(y, names)
-    ax.set_xlabel("Net Sharpe ratio (annualised) with ~95% interval")
-    ax.set_title("No pre-registered variant is distinguishable from zero")
+    ax.text(sr0_annual, y[0] + 0.55, f" expected best of N null trials: {sr0_annual:.2f}",
+            fontsize=7.5, color=INK, va="bottom")
+    ax.set_yticks(y, [n.replace(" (exploratory)", "*") for n in names])
+    ax.set_xlabel("Net Sharpe ratio (annualised), 95% interval from Newey-West t")
+    ax.set_title("No pre-registered variant passes the deflated-Sharpe test")
     ax.grid(axis="y", visible=False)
     ax.set_ylim(-0.7, len(names) - 0.2)
     _save(fig, path)
@@ -184,14 +183,14 @@ def persistence_bars(tab: pd.DataFrame, path):
 
 def variant_equity(series: dict, path):
     colors = [BLUE, ORANGE, AQUA, "#f2a600"]
-    fig, ax = plt.subplots(figsize=(6.4, 2.9))
+    fig, ax = plt.subplots(figsize=(6.4, 3.0))
     for (name, r), c in zip(series.items(), colors):
         w = ((1 + r).cumprod() - 1) * 100
         ax.plot(w.index, w, color=c, label=name, lw=1.4)
     ax.axhline(0, color=INK2, lw=0.8)
     ax.set_ylabel("Cumulative net return (%)")
     ax.set_title("Selected Study 2 variants, net of costs")
-    ax.legend(fontsize=7.5, loc="upper left", ncol=2)
+    ax.legend(fontsize=7.5, loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2)
     _save(fig, path)
 
 

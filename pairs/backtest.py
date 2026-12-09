@@ -59,7 +59,7 @@ class Config:
     fdr_q: float | None = None        # Benjamini-Hochberg q; candidates must clear it
     persist_lags: tuple = ()          # e.g. (126, 252): also require p<pmax in windows
                                       # ending this many days before the decision date
-    hedge: str = "static"             # "static" (formation OLS) or "kalman"
+    hedge: str = "static"             # "static" (formation OLS), "kalman", "kalman_mle"
     kalman_delta: float = 1e-4
 
     def label(self) -> str:
@@ -227,6 +227,44 @@ def kalman_hedge(y: np.ndarray, x: np.ndarray, alpha0: float, beta0: float, ve: 
     return z, betas
 
 
+def kalman_mle(y: np.ndarray, x: np.ndarray, alpha0: float, beta0: float, resid_var: float,
+               burn: int = 20):
+    """
+    Choose (delta, Ve) by Gaussian maximum likelihood of the one-step forecast errors on
+    the formation window, over a small grid. Added after Study 2's pre-registered Kalman
+    spec (Ve = residual variance) was found to mis-scale the signal; exploratory.
+    """
+    best, best_ll = None, -np.inf
+    for delta in (1e-6, 1e-5, 1e-4, 1e-3):
+        for frac in (0.01, 0.03, 0.1, 0.3, 1.0):
+            ve = frac * resid_var
+            ll = _kalman_loglik(y, x, alpha0, beta0, ve, delta, burn)
+            if ll > best_ll:
+                best, best_ll = (delta, ve), ll
+    return best
+
+
+def _kalman_loglik(y, x, alpha0, beta0, ve, delta, burn):
+    theta = np.array([beta0, alpha0], dtype=float)
+    P = np.zeros((2, 2))
+    Vw = delta / (1 - delta) * np.eye(2)
+    ll = 0.0
+    for t in range(len(y)):
+        R = P + Vw
+        if np.isnan(y[t]) or np.isnan(x[t]):
+            P = R
+            continue
+        h = np.array([x[t], 1.0])
+        Q = h @ R @ h + ve
+        e = y[t] - h @ theta
+        K = R @ h / Q
+        theta = theta + K * e
+        P = R - np.outer(K, h) @ R
+        if t >= burn:
+            ll += -0.5 * (np.log(Q) + e * e / Q)
+    return ll
+
+
 # ---------------------------------------------------------------------------
 # Trading: one pair through one trading window
 # ---------------------------------------------------------------------------
@@ -382,11 +420,14 @@ def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
             pb = prices.loc[t_dates, r["x"]].values
             mh = max_hold_for(r["half_life"], cfg)
             zk = bk = None
-            if cfg.hedge == "kalman":
+            if cfg.hedge in ("kalman", "kalman_mle"):
                 ly = logp_all[r["y"]].values[start:start + F + T]
                 lx = logp_all[r["x"]].values[start:start + F + T]
                 ve = np.var(ly[:F] - r["beta"] * lx[:F] - r["alpha"], ddof=2)
-                zz, bb = kalman_hedge(ly, lx, r["alpha"], r["beta"], ve, cfg.kalman_delta)
+                delta = cfg.kalman_delta
+                if cfg.hedge == "kalman_mle":
+                    delta, ve = kalman_mle(ly[:F], lx[:F], r["alpha"], r["beta"], ve)
+                zz, bb = kalman_hedge(ly, lx, r["alpha"], r["beta"], ve, delta)
                 zk, bk = zz[F:], bb[F:]
             gg, tt, ss, oo, trades = trade_pair(pa, pb, r["beta"], r["alpha"],
                                                 r["mu"], r["sigma"], mh, cfg, zk, bk)
