@@ -16,7 +16,7 @@ plt.rcParams.update({
     "font.size": 9, "axes.titlesize": 10, "axes.titleweight": "bold",
     "axes.labelsize": 9, "axes.edgecolor": INK2, "axes.labelcolor": INK,
     "axes.titlecolor": INK, "axes.spines.top": False, "axes.spines.right": False,
-    "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6,
+    "axes.grid": True, "axes.axisbelow": True, "grid.color": GRID, "grid.linewidth": 0.6,
     "xtick.color": INK2, "ytick.color": INK2, "legend.frameon": False,
     "lines.linewidth": 1.6, "text.color": INK,
 })
@@ -75,7 +75,7 @@ def half_life_shrinkage(sel: pd.DataFrame, path):
     ax.set_xlabel("Formation half-life (days)")
     ax.set_ylabel("Trading-period half-life (days, log; capped at 200)")
     ax.set_title("Mean reversion slows sharply out of sample")
-    ax.legend(fontsize=7.5, loc="lower right")
+    ax.legend(fontsize=7.5, loc="lower right", frameon=True, facecolor="white", edgecolor="none")
     _save(fig, path)
 
 
