@@ -3,3 +3,8 @@ pandas
 numpy
 matplotlib
 statsmodels
+scipy
+requests
+lxml
+tabulate
+pytest
