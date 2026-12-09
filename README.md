@@ -1,101 +1,194 @@
-# Pairs Trading Backtest: KO / PEP
+# Pairs Trading Research: three out-of-sample tests of cointegration pairs trading
 
-A mean-reversion statistical arbitrage backtest on Coca-Cola (KO) and PepsiCo (PEP),
-built to test whether a classic textbook pairs trade actually holds up on real data.
+This project started as a single-pair backtest of Coca-Cola and PepsiCo. That study found the
+pair correlated but not cointegrated, and the strategy lost money (see `legacy/`). One pair is
+a sample of one, so this version tests the **method** on many pairs: screen every within-sector
+S&P 500 pair for cointegration, trade the best ones strictly out of sample, and check whether
+anything survives costs, a placebo test and factor adjustment.
 
-I found that it does not and here's why:
+**Start with the combined paper: [`docs/paper.pdf`](docs/paper.pdf)** ([Markdown](docs/paper.md)).
+It covers all three studies in 9 pages, with a cross-study synthesis and a research log. The
+individual study notes are [`research_note.pdf`](docs/research_note.pdf) (Study 1),
+[`research_note_study2.pdf`](docs/research_note_study2.pdf) and
+[`research_note_study3.pdf`](docs/research_note_study3.pdf).
 
-## Headline finding
+## Headline findings (2011–2026, 32 walk-forward periods, 1,232 trades)
 
-The pair is **correlated but not cointegrated**.
+| | Gross | Net of costs |
+|:--|--:|--:|
+| Sharpe ratio (all days) | 0.13 | −0.04 |
+| Newey-West *t*-stat, mean daily return | 0.54 | −0.17 |
+| Max drawdown | −6.7% | −8.2% |
+| Hit rate | 49.5% | 48.1% |
 
-Daily returns correlate at **0.635**, which is high for two individual equities and is
-the statistic normally used to justify pair selection. But formal cointegration testing
-rejects mean reversion at every horizon tested:
+- **No edge, even before costs.** Breakeven execution cost is **2.1 bp per side**, below a
+  realistic 3 bp (1 bp commission plus 2 bp half-spread, with 50 bp/yr borrow).
+- **The signal is worse than random timing.** In 5,000 placebo runs with random entry dates
+  (same pairs, same holding lengths, same costs), the real strategy ranks at the 21st percentile.
+- **Selected pairs are mostly false positives.** About 513 of ~7,900 pairs pass p < 0.05 in a
+  typical window, against 393 expected by chance. Only 7.5% of selected pairs are still
+  cointegrated when traded, and their median half-life goes from 4 days in formation to 16 out
+  of sample.
+- **No alpha.** The FF5 + momentum alpha is −0.17%/yr (*t* = −0.42). Market beta is small (0.013)
+  but significant, and the strategy loses on the market's worst days.
+- **Robustness.** Ten alternative specifications (portfolio size, entry threshold, stop-loss,
+  formation length, GGR distance method) all have |net *t*| ≤ 1.6.
 
-| Sample | Engle-Granger p | ADF p | Verdict |
-|---|---|---|---|
-| Full (2022-2026) | 0.505 | 0.993 | Not mean-reverting |
-| First half | 0.992 | 0.942 | Not mean-reverting |
-| Second half | 0.986 | 0.966 | Not mean-reverting |
+![Equity curve](results/figures/equity_drawdown.png)
 
-Correlation measures whether two series move in the same direction day to day.
-Cointegration measures whether the *gap* between them is tethered, so that a stretched
-spread gets pulled back. A mean-reversion strategy depends entirely on the second
-property. KO and PEP have the first and not the second: they wobble in sync while the
-distance between them drifts freely.
+## Study 2: can the selection step be fixed? (pre-registered)
 
-Critically, the first half fails the test too. So this is not a story about a pair that
-worked and then broke - the spread was never anchored. The apparently reasonable
-performance through 2023-24 was an unanchored series wandering back toward its starting
-point by chance; 2025-26 was the same series wandering away and not returning.
+**Note: [`docs/research_note_study2.pdf`](docs/research_note_study2.pdf)**. The plan,
+[`docs/preregistration_study2.md`](docs/preregistration_study2.md), was committed before
+any Study 2 code ran.
 
-## Results
+Eight pre-registered variants were tested: sub-industry pairing, a 2-year persistence filter,
+false-discovery-rate control, a Kalman hedge ratio, a point-in-time (survivorship-corrected)
+universe, and a 60-ETF universe with and without persistence. The bar for success was a
+Newey-West *t* ≥ 2 **and** a deflated Sharpe ratio ≥ 0.95, counting all 23 specifications
+across both studies as trials.
 
-Four years of daily closes, Sept 2022 - Sept 2026, 1,004 trading days.
+- **No variant passes.** The best are ETFs + persistence (net Sharpe 0.35, *t* = 1.95,
+  DSR 0.32) and FDR selection (0.53, *t* = 1.79, DSR 0.64). The best of 23 zero-edge
+  strategies would be expected to show a Sharpe ratio of about 0.44 by chance.
+- **Strict selection makes the signal real but rare.** The ±2σ entry beats 99.7–99.96% of
+  random-timing placebos (it was at the 21st percentile in Study 1), with breakevens of
+  18–51 bp. But those variants trade only 69–127 times in 16–25 years.
+- **Cointegration still doesn't persist.** At most 12% of selected pairs stay cointegrated
+  out of sample.
+- **Edges decay.** ETF pairs earned a Sharpe ratio of about 0.5 in 2002–2010 and nothing
+  since. FDR's profit comes almost entirely from 2020–21.
+- **Survivorship correction changes little.** Net Sharpe moves from −0.04 to 0.07.
+- **Deviation from the plan.** The pre-registered Kalman spec mis-scaled its signal (69
+  trades in 16 years). An MLE-tuned version is reported as exploratory.
 
-| | Baseline | With risk controls |
-|---|---|---|
-| Entry / exit | z-score ±2 / 0 | same, plus stop at abs(z)=3, 30-day max hold |
-| Trades | 12 | 17 |
-| Win rate | 7/12 | 8/17 |
-| Avg holding period | 41 days | 13 days |
-| Days in position | 593 / 1004 | 221 / 1004 |
-| Cumulative return | **-33.7%** | **+3.7%** |
-| Sharpe | **-0.81** | **0.11** |
+![Study 2 variants](results/study2/figures/variant_sharpes.png)
 
-![Cumulative PnL](results/pnl_comparison.png)
+## Study 3: strict selection on a wide universe, plus a forward test (pre-registered)
 
-Risk controls turn a large loss into approximately nothing. A Sharpe of 0.11 is
-indistinguishable from zero: stop-losses limit what a broken assumption costs you, they
-do not make the assumption true.
+Study 2's one promising pattern was strict selection: Benjamini-Hochberg false-discovery control
+plus a persistence filter. It beat random entry timing, but it found too few pairs. Study 3
+([pre-registration](docs/preregistration_study3.md), [note](docs/research_note_study3.pdf))
+tests the obvious fix: apply the same rule to a much wider universe. That universe is the S&P 500,
+MidCap 400 and SmallCap 600, plus 143 ETFs in 19 groups, with per-bucket costs.
 
-One honest caveat on that +3.7%: after its final stop-loss in May 2026 the risk-managed
-variant stops trading entirely for the last four months of the sample - precisely the
-window in which the baseline loses most of its remaining value. A meaningful share of
-that outperformance is non-participation rather than skill.
+**Part A, the historical replication (2011–2026):**
 
-## Method
+| | |
+|---|---|
+| Tests per window (median) | ~101,700 (13× Study 2) |
+| BH p-value threshold (median) | 3.4 × 10⁻⁶ |
+| Pairs selected, 32 windows | 42, of which 20 are in mid-2020; none in 19 windows |
+| Trades | 88 (5.5 a year) |
+| Mean net return per trade | +4.9 bp (sd 245 bp), clustered t = 0.18 |
+| 2020–21 vs. everything else | +21.8 bp vs. −22.1 bp per trade |
+| Placebo percentile (contrarian / coin flip) | 78 / 73 (Study 2: 99.7+) |
 
-1. **Data** - daily closes for both tickers via `yfinance`, converted to log prices so
-   percentage moves are comparable across two stocks at very different price levels.
-2. **Spread** - `log(KO) - log(PEP)`, an equal-dollar spread. A regression-fitted hedge
-   ratio was tried first and rejected: it returned an implausible -0.594 because an OLS
-   fit on non-stationary price levels picks up each stock's own trend rather than their
-   co-movement. A rolling regression made it noisier, not better. Return-correlation
-   testing confirmed the problem was the estimator, not the pair.
-3. **Signal** - rolling 60-day z-score of the spread, so the baseline adapts as the
-   relationship drifts.
-4. **Rules** - enter at z-score ±2, exit on reversion to 0, implemented as an explicit
-   day-by-day state machine.
-5. **Returns** - yesterday's position times today's change in spread. The one-day lag
-   matters: a threshold crossing is only observable at the close, so a same-day
-   attribution would be lookahead bias.
-6. **Testing** - Engle-Granger and ADF, run full-sample and split-sample; plus a
-   risk-managed variant to test whether stop-losses could rescue the result.
+The widening backfired. The multiple-testing threshold scales with the number of tests, and
+genuinely cointegrated pairs did not become 13 times more common. Study 2's random-timing result
+does not replicate.
+
+**Part B, the forward test.** Decisions start at the 31 December 2026 close and are frozen to
+git before any outcome exists. The registered sample size is **N\* = 62,445 trades**, because the
+historical edge is tiny relative to trade noise. At about 5.5 trades a year, roughly 28 trades will
+have closed by the 2031 deadline, so the test has about **6% power**. The forward test runs
+as registered, but it cannot confirm the hypothesis on any practical horizon.
+
+**Across all three studies:** the strongest results each earn most of their profit in a single
+episode, and nothing survives realistic costs plus honest multiple-testing control.
+
+## What the code does
+
+| Step | Where |
+|---|---|
+| Universe: current S&P 500 constituents by GICS sector, filtered to stocks already in the index at each decision date; dual-class shares excluded | `pairs/data.py` |
+| Screening: vectorised Engle-Granger on every within-sector pair (checked against `statsmodels.coint`), hedge-ratio bounds, OU half-life filter, ranking on p-value and half-life | `pairs/stats.py`, `pairs/backtest.py` |
+| Walk-forward (GGR 2006): 12-month formation, 6-month trading, parameters frozen, rolled every 6 months | `pairs/backtest.py` |
+| Holding period from the data: OU fit per spread, time stop at 3 half-lives | `pairs/stats.py`, `pairs/backtest.py` |
+| Costs: commission + half-spread per side, borrow fee on the short leg, exact breakeven solver | `pairs/analytics.py` |
+| Analytics: drawdown, hit rate, win/loss, turnover, time invested, Newey-West t, Sharpe on all days and on active days | `pairs/analytics.py` |
+| Placebo: random entry timing with the real holding-period distribution, contrarian and coin-flip variants | `pairs/placebo.py` |
+| Market neutrality: regressions on SPY and FF5 + momentum (HAC errors), worst-day analysis, VIX regimes | `pairs/analytics.py` |
+| Multiple testing: Benjamini-Hochberg and Bonferroni counts each window; out-of-sample persistence of selected pairs | `pairs/backtest.py` |
 
 ## Running it
 
 ```bash
 pip install -r requirements.txt
-python pairs_trading.py
 ```
 
-The script pulls fresh data up to today's date, so results will drift from those quoted
-above as the sample extends.
+```bash
+python research.py
+```
 
-## Limitations
+The first run downloads about 500 tickers from Yahoo Finance and the Fama-French factors into
+`data/` (git-ignored), which takes a few minutes. The full run, including ten robustness variants
+and 5,000 placebo draws, takes about 8 minutes. `python research.py --quick` skips the robustness
+grid. Outputs go to `results/tables/` (CSV and Markdown), `results/figures/` and
+`results/summary.json`. Results will drift slightly as the sample extends.
 
-No transaction costs, slippage, or short borrow costs. With 17 trades and a roughly
-breakeven gross result, realistic costs would make the risk-managed variant clearly
-negative. Parameters (±2 threshold, 60-day window) were set a priori and not validated
-out of sample. One pair over one period, so nothing here generalises to the strategy
-class. And the market-neutrality assumption would break in a crisis, when cross-equity
-correlations converge toward 1.
+Study 2 needs Study 1's outputs and takes about 30 minutes, mostly the persistence filter and
+the placebo tests. It also downloads the point-in-time membership file, the former members'
+prices and the ETF prices:
 
-## What I would do next
+```bash
+python research2.py
+```
 
-Screen for cointegration *before* trading a pair rather than after. Test across a
-universe of candidate pairs rather than one. Model transaction costs. Check parameter
-stability rather than fixing thresholds by convention. Consider a dynamic hedge ratio
-via a Kalman filter instead of a static assumption.
+Study 3 Part A takes about 40 minutes; `--reuse` skips the walk-forward if the cached result exists:
+
+```bash
+python research3.py
+```
+
+The forward test is run with `forward.py`. Run `update` after each trading day's close from
+31 December 2026 onward, and commit `results/study3/forward/` each time. `evaluate` refuses to
+run until N\* trades have closed or the 31 December 2031 deadline has passed.
+
+```bash
+python forward.py update
+```
+
+```bash
+python forward.py status
+```
+
+```bash
+python forward.py evaluate
+```
+
+```bash
+python -m pytest -q
+```
+
+The tests check the Engle-Granger implementation against statsmodels, OU half-life recovery on
+simulated data, no-lookahead timing of the engine, time stops, cost linearity and breakeven, and
+that the placebo's closed-form P&L matches the engine exactly.
+
+To rebuild the PDF note (needs pandoc and Playwright with Chromium):
+
+```bash
+python docs/build_note.py
+```
+
+## Repository layout
+
+```
+pairs/            research library (data, universes, stats, backtest, analytics, placebo, plots)
+research.py       Study 1: end-to-end run producing every table and figure in note 1
+research2.py      Study 2: pre-registered variants, writes results/study2/
+research3.py      Study 3 Part A: wide-universe replication, writes results/study3/partA/
+forward.py        Study 3 Part B: frozen forward test (update / status / evaluate)
+synthesis.py      cross-study figures and the 24-trial table for the paper, writes results/synthesis/
+tests/            unit tests
+results/          tables, figures and summary.json from the latest run
+docs/             combined paper and research notes 1-3 (Markdown + PDF), Study 2 and 3 pre-registrations, build script
+legacy/           the original KO/PEP single-pair study and its charts
+```
+
+## Main limitations
+
+Study 1's universe is survivorship-biased: it uses today's constituents. Study 2's point-in-time
+re-run (V6) adds the former members that Yahoo still prices and finds no material change.
+Fully delisted names are still missing. Fills are at the close with fixed costs and no market impact. Sixteen years of data
+cannot tell a true Sharpe ratio of 0.2 from zero. See section 5 of the note.
