@@ -59,7 +59,7 @@
 | 2 | Can better selection, hedging or universes fix that? (8 pre-registered variants) | No variant passes. Strict selection looked promising per trade but traded too rarely, and gains sit in single sub-periods. |
 | 3 | Does strict selection on a much wider universe (13× the tests) trade enough? | No: multiple-testing control scales with the universe, so it trades *less* per test. The promising per-trade signal does not replicate, and no forward test can be decisive. |
 
-Across 24 specifications, three universes and sixteen years (twenty-five for ETFs), every positive result is confined to a single episode: most often 2020–21, and the early 2000s for ETF pairs. No edge survives realistic costs and honest multiple-testing control. These studies find no evidence that classic statistical pairs trading on liquid US equities and ETFs is exploitable with public daily data. That matches the decay the literature reports (Do and Faff, 2010; Rad, Low and Faff, 2016), and here it was reached by tests designed to be able to reject that conclusion.
+Across 24 specifications, three universes and sixteen years (twenty-five for ETFs), the strongest results each earn most of their profit in a single episode: 2020–21 for equities, and the early 2000s for ETF pairs. No edge survives realistic costs and honest multiple-testing control. These studies find no evidence that classic statistical pairs trading on liquid US equities and ETFs is exploitable with public daily data. That matches the decay the literature reports (Do and Faff, 2010; Rad, Low and Faff, 2016), and here it was reached by tests designed to be able to reject that conclusion.
 
 ## 5. Limitations
 

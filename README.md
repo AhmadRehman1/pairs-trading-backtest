@@ -1,4 +1,4 @@
-# Pairs Trading Research: S&P 500 within-sector walk-forward test
+# Pairs Trading Research: three out-of-sample tests of cointegration pairs trading
 
 This project started as a single-pair backtest of Coca-Cola and PepsiCo. That study found the
 pair correlated but not cointegrated, and the strategy lost money (see `legacy/`). One pair is
@@ -6,8 +6,11 @@ a sample of one, so this version tests the **method** on many pairs: screen ever
 S&P 500 pair for cointegration, trade the best ones strictly out of sample, and check whether
 anything survives costs, a placebo test and factor adjustment.
 
-**Read the research note: [`docs/research_note.pdf`](docs/research_note.pdf)**
-([Markdown version](docs/research_note.md)).
+**Start with the combined paper: [`docs/paper.pdf`](docs/paper.pdf)** ([Markdown](docs/paper.md)).
+It covers all three studies in 9 pages, with a cross-study synthesis and a research log. The
+individual study notes are [`research_note.pdf`](docs/research_note.pdf) (Study 1),
+[`research_note_study2.pdf`](docs/research_note_study2.pdf) and
+[`research_note_study3.pdf`](docs/research_note_study3.pdf).
 
 ## Headline findings (2011–2026, 32 walk-forward periods, 1,232 trades)
 
@@ -91,8 +94,8 @@ historical edge is tiny relative to trade noise. At about 5.5 trades a year, rou
 have closed by the 2031 deadline, so the test has about **6% power**. The forward test runs
 as registered, but it cannot confirm the hypothesis on any practical horizon.
 
-**Across all three studies:** every positive result is confined to a single episode, and nothing
-survives realistic costs plus honest multiple-testing control.
+**Across all three studies:** the strongest results each earn most of their profit in a single
+episode, and nothing survives realistic costs plus honest multiple-testing control.
 
 ## What the code does
 
@@ -176,9 +179,10 @@ research.py       Study 1: end-to-end run producing every table and figure in no
 research2.py      Study 2: pre-registered variants, writes results/study2/
 research3.py      Study 3 Part A: wide-universe replication, writes results/study3/partA/
 forward.py        Study 3 Part B: frozen forward test (update / status / evaluate)
+synthesis.py      cross-study figures and the 24-trial table for the paper, writes results/synthesis/
 tests/            unit tests
 results/          tables, figures and summary.json from the latest run
-docs/             research notes 1-3 (Markdown + PDF), Study 2 and 3 pre-registrations, build script
+docs/             combined paper and research notes 1-3 (Markdown + PDF), Study 2 and 3 pre-registrations, build script
 legacy/           the original KO/PEP single-pair study and its charts
 ```
 
