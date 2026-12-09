@@ -106,3 +106,41 @@ def test_placebo_closed_form_matches_engine():
                       "sigma": s.std()}}
     out = placebo.run_placebo(tdf, paths, pd.Series(np.zeros(len(tdf))), n_iter=10)
     assert out["engine_check_max_abs_diff"] < 1e-12
+
+
+def test_kalman_tracks_constant_beta():
+    pa, pb, _ = simulate_pair(T=1500, beta=0.8, seed=11)
+    z, betas = bt.kalman_hedge(np.log(pa), np.log(pb), 0.0, 0.5, ve=1e-4, delta=1e-4)
+    assert abs(np.nanmean(betas[-300:]) - 0.8) < 0.1
+    assert abs(np.nanmean(z[-500:])) < 0.3          # standardised forecast errors
+
+
+def test_kalman_uses_no_future_data():
+    pa, pb, _ = simulate_pair(T=300, seed=12)
+    y, x = np.log(pa), np.log(pb)
+    z1, b1 = bt.kalman_hedge(y, x, 0.3, 0.8, 1e-4)
+    y2 = y.copy(); y2[200:] += 1.0                  # change the future only
+    z2, b2 = bt.kalman_hedge(y2, x, 0.3, 0.8, 1e-4)
+    assert np.allclose(z1[:200], z2[:200]) and np.allclose(b1[:200], b2[:200])
+
+
+def test_persistence_filter_rejects_unrelated_history():
+    pa, pb, _ = simulate_pair(T=800, seed=13)
+    rng = np.random.default_rng(14)
+    hist = pd.DataFrame({"A": np.log(pa), "B": np.log(pb)})
+    # Make the early history of A an unrelated random walk: cointegration only recently.
+    hist.loc[:399, "A"] = np.cumsum(rng.normal(0, 0.02, 400)) + 4
+    cand = pd.DataFrame({"y": ["A"], "x": ["B"]})
+    cfg = bt.Config(persist_lags=(126, 252))
+    assert len(bt._persistence_filter(cand, hist.iloc[-252:].pipe(lambda _: hist), cfg)) == 0
+    cfg_recent = bt.Config(persist_lags=(126,))
+    assert len(bt._persistence_filter(cand, hist, cfg_recent)) == 1
+
+
+def test_deflated_sharpe_penalises_many_trials():
+    rng = np.random.default_rng(5)
+    r = pd.Series(rng.normal(0.0004, 0.01, 4000))
+    trials = rng.normal(0, 0.02, 30)
+    few = an.deflated_sharpe(r, trials[:2])
+    many = an.deflated_sharpe(r, trials)
+    assert many["dsr"] < few["dsr"] <= few["psr"] + 1e-9

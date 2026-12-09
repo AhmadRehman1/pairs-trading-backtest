@@ -54,6 +54,13 @@ class Config:
     hold_mult: float = 3.0
     fixed_hold: int = 30
     adf_lags: int = 1
+    # --- Study 2 options (defaults reproduce Study 1 exactly) ---
+    group_by: str = "sector"          # "sector" or "sub_industry": which pairs are tested
+    fdr_q: float | None = None        # Benjamini-Hochberg q; candidates must clear it
+    persist_lags: tuple = ()          # e.g. (126, 252): also require p<pmax in windows
+                                      # ending this many days before the decision date
+    hedge: str = "static"             # "static" (formation OLS) or "kalman"
+    kalman_delta: float = 1e-4
 
     def label(self) -> str:
         return (f"{self.selection} N={self.n_pairs} F={self.formation_days} "
@@ -73,16 +80,20 @@ class Result:
 # ---------------------------------------------------------------------------
 # Formation: pick pairs
 # ---------------------------------------------------------------------------
-def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config):
+def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config,
+                 history: pd.DataFrame | None = None):
     """
-    Screen every within-sector pair over the formation window and return the top N,
+    Screen every within-group pair over the formation window and return the top N,
     plus a one-row dict of screening statistics (for the multiple-testing discussion).
+
+    `history` (log prices up to the decision date) is needed only for the persistence
+    filter, which re-tests candidates on earlier windows.
     """
     cik = dict(zip(universe["yahoo"], universe["cik"]))
     sector = dict(zip(universe["yahoo"], universe["sector"]))
     cands, n_tests, pvals_fixed = [], 0, []
 
-    for sec, grp in universe.groupby("sector"):
+    for sec, grp in universe.groupby(cfg.group_by):
         cols = [t for t in grp["yahoo"] if t in logp.columns]
         if len(cols) < 2:
             continue
@@ -100,7 +111,7 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config):
             eg["key"] = [tuple(sorted(k)) for k in zip(eg["y"], eg["x"])]
             eg = eg.sort_values("pvalue").drop_duplicates("key")
             eg = eg[eg["pvalue"] < cfg.pmax]
-            cands.append(eg.assign(sector=sec))
+            cands.append(eg.assign(sector=eg["y"].map(sector), group=sec))
         else:
             px = np.exp(sub)
             d = stats.ssd_matrix(px)
@@ -121,6 +132,15 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config):
             "n_bh05": stats.benjamini_hochberg(allp, 0.05),
             "n_bonferroni": int((allp < 0.05 / max(len(allp), 1)).sum()),
         })
+    if cfg.selection == "coint" and cfg.fdr_q is not None and not cand.empty:
+        p_sorted = np.sort(allp)
+        k = stats.benjamini_hochberg(allp, cfg.fdr_q)
+        threshold = p_sorted[k - 1] if k > 0 else -1.0
+        cand = cand[cand["pvalue"] <= threshold]
+        screening["fdr_threshold"] = threshold
+    if cfg.persist_lags and not cand.empty:
+        cand = _persistence_filter(cand, history, cfg)
+        screening["n_persistent"] = len(cand)
     if cand.empty:
         return cand, screening
 
@@ -146,11 +166,73 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config):
     return top, screening
 
 
+def _persistence_filter(cand: pd.DataFrame, history: pd.DataFrame, cfg: Config) -> pd.DataFrame:
+    """Keep candidates that were also cointegrated (same orientation, beta in bounds) in
+    each earlier window of `formation_days` ending `lag` days before the decision date."""
+    keep = []
+    n = len(history)
+    for r in cand.itertuples(index=False):
+        ok = True
+        for lag in cfg.persist_lags:
+            end = n - lag
+            start = end - cfg.formation_days
+            if start < 0:
+                ok = False
+                break
+            w = history.iloc[start:end][[r.y, r.x]]
+            if w.isna().any().any():
+                ok = False
+                break
+            eg = stats.engle_granger_matrix(w, lags=cfg.adf_lags)
+            e = eg[eg["y"] == r.y].iloc[0]
+            if not (e["pvalue"] < cfg.pmax and cfg.beta_min <= e["beta"] <= cfg.beta_max):
+                ok = False
+                break
+        keep.append(ok)
+    return cand[np.array(keep, dtype=bool)]
+
+
+# ---------------------------------------------------------------------------
+# Kalman-filtered hedge ratio
+# ---------------------------------------------------------------------------
+def kalman_hedge(y: np.ndarray, x: np.ndarray, alpha0: float, beta0: float, ve: float,
+                 delta: float = 1e-4):
+    """
+    Random-walk state [beta, alpha] observed through  y_t = beta_t x_t + alpha_t + e_t.
+    Returns z_t = forecast error / sqrt(forecast variance) and the updated beta_t,
+    both using information up to and including day t (known at day t's close).
+    NaN observations skip the update.
+    """
+    T = len(y)
+    theta = np.array([beta0, alpha0], dtype=float)
+    P = np.zeros((2, 2))
+    Vw = delta / (1 - delta) * np.eye(2)
+    z = np.full(T, np.nan)
+    betas = np.full(T, np.nan)
+    for t in range(T):
+        R = P + Vw
+        if np.isnan(y[t]) or np.isnan(x[t]):
+            P = R
+            betas[t] = theta[0]
+            continue
+        h = np.array([x[t], 1.0])
+        yhat = h @ theta
+        Q = h @ R @ h + ve
+        e = y[t] - yhat
+        K = R @ h / Q
+        theta = theta + K * e
+        P = R - np.outer(K, h) @ R
+        z[t] = e / np.sqrt(Q)
+        betas[t] = theta[0]
+    return z, betas
+
+
 # ---------------------------------------------------------------------------
 # Trading: one pair through one trading window
 # ---------------------------------------------------------------------------
 def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
-               mu: float, sigma: float, max_hold: int | None, cfg: Config):
+               mu: float, sigma: float, max_hold: int | None, cfg: Config,
+               z: np.ndarray | None = None, beta_path: np.ndarray | None = None):
     """
     Simulate one pair over a trading window.
 
@@ -165,8 +247,11 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
     is_open = np.zeros(T, dtype=bool)
     trades = []
 
-    with np.errstate(invalid="ignore", divide="ignore"):
-        z = (np.log(pa) - beta * np.log(pb) - alpha - mu) / sigma
+    if z is None:
+        with np.errstate(invalid="ignore", divide="ignore"):
+            z = (np.log(pa) - beta * np.log(pb) - alpha - mu) / sigma
+    if beta_path is None:
+        beta_path = np.full(T, beta)
 
     pos, held, blocked = 0, 0, False
     wa = wb = 0.0                 # leg weights at entry (fractions of slot capital)
@@ -204,10 +289,11 @@ def trade_pair(pa: np.ndarray, pb: np.ndarray, beta: float, alpha: float,
             if not blocked and not last_day and abs(z[i]) > cfg.entry_z:
                 pos = -1 if z[i] > 0 else 1         # short the spread when it's rich
                 held, e_idx = 0, i
-                wa, wb = pos / (1 + beta), -pos * beta / (1 + beta)
+                b = float(np.clip(beta_path[i], cfg.beta_min, cfg.beta_max))
+                wa, wb = pos / (1 + b), -pos * b / (1 + b)
                 ea, eb = pa[i], pb[i]
                 traded[i] += 1.0
-                trades.append({"entry_idx": i, "dir": pos, "entry_z": z[i]})
+                trades.append({"entry_idx": i, "dir": pos, "entry_z": z[i], "beta": b})
         else:
             is_open[i] = True
             reason = None
@@ -251,7 +337,16 @@ def max_hold_for(half_life: float, cfg: Config) -> int | None:
 # Walk-forward driver
 # ---------------------------------------------------------------------------
 def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
-                 verbose: bool = True, persistence: bool = False) -> Result:
+                 verbose: bool = True, persistence: bool = False,
+                 universe_fn=None, start_date: str | None = None) -> Result:
+    """
+    universe_fn(date) -> constituents rows eligible on that date. Defaults to current
+    constituents filtered by date added (Study 1). start_date drops earlier price history.
+    """
+    if universe_fn is None:
+        universe_fn = lambda d: members_at(constituents, d)
+    if start_date is not None:
+        prices = prices.loc[start_date:]
     prices = prices.sort_index()
     logp_all = np.log(prices)
     dates = prices.index
@@ -268,12 +363,15 @@ def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
         decision_date = f_dates[-1]
 
         # Universe: index members as of the decision date with a full formation history.
-        uni = members_at(constituents, decision_date)
+        uni = universe_fn(decision_date)
         form = logp_all.loc[f_dates, [c for c in uni["yahoo"] if c in logp_all.columns]]
         form = form.loc[:, form.notna().all()]
         uni = uni[uni["yahoo"].isin(form.columns)]
 
-        top, scr = select_pairs(form, uni, cfg)
+        history = None
+        if cfg.persist_lags:
+            history = logp_all.iloc[:start + F][form.columns]
+        top, scr = select_pairs(form, uni, cfg, history)
         scr.update(period=period, decision_date=decision_date, universe=form.shape[1])
 
         T = len(t_dates)
@@ -283,15 +381,23 @@ def walk_forward(prices: pd.DataFrame, constituents: pd.DataFrame, cfg: Config,
             pa = prices.loc[t_dates, r["y"]].values
             pb = prices.loc[t_dates, r["x"]].values
             mh = max_hold_for(r["half_life"], cfg)
+            zk = bk = None
+            if cfg.hedge == "kalman":
+                ly = logp_all[r["y"]].values[start:start + F + T]
+                lx = logp_all[r["x"]].values[start:start + F + T]
+                ve = np.var(ly[:F] - r["beta"] * lx[:F] - r["alpha"], ddof=2)
+                zz, bb = kalman_hedge(ly, lx, r["alpha"], r["beta"], ve, cfg.kalman_delta)
+                zk, bk = zz[F:], bb[F:]
             gg, tt, ss, oo, trades = trade_pair(pa, pb, r["beta"], r["alpha"],
-                                                r["mu"], r["sigma"], mh, cfg)
+                                                r["mu"], r["sigma"], mh, cfg, zk, bk)
             g += gg; tr += tt; sh += ss; n_open += oo
             paths[(period, k)] = {"pa": pa, "pb": pb, "beta": r["beta"], "alpha": r["alpha"],
-                                  "mu": r["mu"], "sigma": r["sigma"]}
+                                  "mu": r["mu"], "sigma": r["sigma"], "z": zk,
+                                  "beta_path": bk}
             for t in trades:
                 trade_rows.append({
                     "period": period, "slot": k, "y": r["y"], "x": r["x"],
-                    "sector": r["sector"], "beta": r["beta"], "half_life": r["half_life"],
+                    "sector": r["sector"], "beta": t["beta"], "half_life": r["half_life"],
                     "max_hold": mh, "entry_date": t_dates[t["entry_idx"]],
                     "exit_date": t_dates[t["exit_idx"]], "days": t["days"],
                     "dir": t["dir"], "entry_z": t["entry_z"], "reason": t["reason"],
