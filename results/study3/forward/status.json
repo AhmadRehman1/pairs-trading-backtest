@@ -1,0 +1,9 @@
+{
+  "first_decision": "2026-12-31",
+  "decisions_frozen": [],
+  "closed_trades": 0,
+  "N_star": 62445,
+  "deadline": "2031-12-31",
+  "evaluation_triggered": false,
+  "note": "Interim numbers are descriptive only; no significance decisions before the trigger."
+}
