@@ -164,3 +164,13 @@ def test_leg_costs_entry_exit_and_borrow():
     # borrow on A's short leg (value .5) at 252bp/yr = 1bp/day, on days 3 and 4
     assert cost[3] == pytest.approx(0.5 * 1e-4)
     assert t["cost"] == pytest.approx(cost[2:t["exit_idx"] + 1].sum())
+
+
+def test_degenerate_columns_do_not_crash():
+    pa, pb, _ = simulate_pair(seed=21)
+    lp = pd.DataFrame({"A": np.log(pa), "B": np.log(pb), "C": np.log(pb), "K": 3.0})
+    eg = stats.engle_granger_matrix(lp)
+    ok = eg[(eg["y"] == "A") & (eg["x"] == "B")]["pvalue"].iloc[0]
+    assert np.isfinite(ok)
+    assert eg[(eg["y"] == "C") & (eg["x"] == "B")]["pvalue"].isna().all()   # identical series
+    assert stats.benjamini_hochberg(np.array([0.001, np.nan, 0.9])) == 1

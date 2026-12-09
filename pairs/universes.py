@@ -210,7 +210,8 @@ def _fetch_index_list(url: str) -> pd.DataFrame:
     tables = pd.read_html(io.StringIO(html))
     raw = next(t for t in tables if "Symbol" in t.columns and "GICS Sector" in t.columns)
     df = pd.DataFrame({
-        "ticker": raw["Symbol"].astype(str).str.strip(),
+        # strip Wikipedia footnote markers such as "TXCP[35]"
+        "ticker": raw["Symbol"].astype(str).str.replace(r"\[.*?\]", "", regex=True).str.strip(),
         "name": raw["Security"],
         "sector": raw["GICS Sector"],
         "sub_industry": raw["GICS Sub-Industry"],
