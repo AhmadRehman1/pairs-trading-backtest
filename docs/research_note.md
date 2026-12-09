@@ -144,7 +144,7 @@ What would plausibly work better follows from the diagnosis: fewer, economically
 
 ## 5. Limitations
 
-- **Survivorship bias.** The universe is today's constituents, filtered by date added. This removes stocks that were not yet in the index, but companies that have since left the index (often after poor performance or mergers) are missing. Pairs involving a future failure would likely do worse, so the bias probably flatters the result, which strengthens the negative conclusion.
+- **Survivorship bias.** The universe is today's constituents, filtered by date added. This removes stocks that were not yet in the index, but companies that have since left the index (often after poor performance or mergers) are missing. *Update (Study 2):* re-running on point-in-time membership, adding the 111 former members Yahoo still prices, moved the net Sharpe from −0.04 to +0.07 (*t* = 0.30). The bias does not drive the conclusion, though delisted names without Yahoo data are still missing.
 - **Execution.** Trades fill at the signal day's close with a fixed cost. Real fills face market impact and the close-to-close assumption ignores the auction. Borrow costs are a flat general-collateral rate; hard-to-borrow names cost more and can be recalled.
 - **Parameters.** Formation and trading lengths, the 2σ entry, the 3-half-life cap and the ranking rule follow convention and were fixed in advance. Section 3.7 explores some alternatives, but the space is far from exhausted, and exhausting it would create its own multiple-testing problem.
 - **Capital efficiency.** On average only 3.6 of 20 slots are active, so absolute returns are small. Recycling idle capital would scale returns and costs alike and leave the Sharpe ratio, *t*-statistics and breakeven unchanged.
