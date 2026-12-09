@@ -4,7 +4,7 @@
 
 <div class="abstract">
 
-**Summary.** Study 1 found no out-of-sample edge in cointegration-selected S&P 500 pairs and traced the failure to selection: in-sample cointegration rarely persisted. This follow-up tests eight pre-registered variants: the fixes Study 1 proposed (sub-industry pairing, a persistence filter, false-discovery-rate control, a Kalman-filtered hedge ratio), a survivorship-corrected universe, and an ETF universe where pairs share structural drivers. **None meets the pre-registered bar** (Newey-West *t* ≥ 2 and deflated Sharpe ratio ≥ 0.95 across 23 trials). The best are ETFs with a persistence filter (net Sharpe 0.35, *t* = 1.95, DSR 0.32) and FDR-controlled selection (0.53, *t* = 1.79, DSR 0.64). Two findings are new. First, once selection is strict, the ±2σ entry signal *does* beat randomly timed trades (99.7th–99.96th percentile, versus the 21st in Study 1), with breakeven costs of 18–51 bp. But those variants trade so rarely (69–127 trades in 16–25 years) that no portfolio-level edge can be established. Second, every positive result is concentrated in one sub-period and none is stable over time. The survivorship correction changes nothing material.
+**Summary.** Study 1 found no out-of-sample edge in cointegration-selected S&P 500 pairs and traced the failure to selection: in-sample cointegration rarely persisted. This follow-up tests eight pre-registered variants: the fixes Study 1 proposed (sub-industry pairing, a persistence filter, false-discovery-rate control, a Kalman-filtered hedge ratio), a survivorship-corrected universe, and an ETF universe where pairs share structural drivers. **None meets the pre-registered bar** (Newey-West *t* ≥ 2 and deflated Sharpe ratio ≥ 0.95 across 23 trials). The best are ETFs with a persistence filter (net Sharpe 0.35, *t* = 1.95, DSR 0.32) and FDR-controlled selection (0.53, *t* = 1.79, DSR 0.64). Two findings are new. First, once selection is strict, the ±2σ entry signal *does* beat randomly timed trades (99.7th–99.96th percentile, versus the 21st in Study 1), with breakeven costs of 18–51 bp. But those variants trade so rarely (69–127 trades in 16–25 years) that no portfolio-level edge can be established. Second, the strongest results are each concentrated in one sub-period, and no variant is significant across sub-periods. The survivorship correction changes nothing material.
 
 </div>
 
@@ -77,7 +77,7 @@ What remains is a *frequency* problem. These variants hold 0.06–0.3 of 20 slot
 
 <div class="cap">Table 2. Sub-period net Sharpe ratios (exploratory).</div>
 
-No variant is positive in every sub-period. ETF pairs earned a Sharpe ratio of about 0.5 in 2002–2010 and nothing afterwards: the same decay Do and Faff (2010) document for US equity pairs, a decade later. V3's entire profit comes from 2020–21 (Figure 4), the window in which Study 1 found Benjamini-Hochberg "discoveries" briefly spiking from near zero to 37. That is one episode, not a repeatable edge.
+Only V1, V5 and V6 are positive in every sub-period they cover, and none of them is significant in any; the strongest variants concentrate their gains in one sub-period. ETF pairs earned a Sharpe ratio of about 0.5 in 2002–2010 and nothing afterwards: the same decay Do and Faff (2010) document for US equity pairs, a decade later. V3's entire profit comes from 2020–21 (Figure 4), the window in which Study 1 found Benjamini-Hochberg "discoveries" briefly spiking from near zero to 37. That is one episode, not a repeatable edge.
 
 ### 2.4 Survivorship and factor exposure
 
@@ -88,7 +88,7 @@ Point-in-time membership raises coverage of true index members in 2010 from 56% 
 1. **Pre-registered verdict: no variant works.** After 23 specifications, the best net Sharpe ratios (0.35–0.53) are in line with what the best of 23 zero-edge strategies would show.
 2. **Selection quality matters for the signal, not yet for the portfolio.** Strict selection turns the ±2σ signal from worse-than-random into better than 99.7% of random timings, with breakevens far above realistic costs. The binding constraint is that too few pairs qualify.
 3. **Cointegration still does not persist.** No filter raises the out-of-sample cointegration rate above 12%.
-4. **Edges decay.** ETF pairs worked in the 2000s and not since; no variant is stable across sub-periods.
+4. **Edges decay.** ETF pairs worked in the 2000s and not since; no variant is significant across sub-periods.
 
 **Next step (to be pre-registered before running).** Study 2's one promising result is high per-trade edge from strict selection, limited by frequency. The natural test is to widen the strictly filtered universe (all US-listed ETFs plus the S&P 1500, with FDR + persistence selection) to raise the number of qualifying pairs, and to evaluate it only on data after December 2026, the one truly untouched sample.
 
