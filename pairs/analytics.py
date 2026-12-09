@@ -173,3 +173,38 @@ def regime_table(r: pd.Series, vix: pd.Series, bins=(0, 15, 25, np.inf),
             "t_stat": newey_west_t(x),
         })
     return pd.DataFrame(rows).set_index("regime")
+
+
+# ---------------------------------------------------------------------------
+# Multiple-testing-aware Sharpe ratio
+# ---------------------------------------------------------------------------
+def deflated_sharpe(r: pd.Series, trial_sharpes_daily, n_trials: int | None = None) -> dict:
+    """
+    Deflated Sharpe ratio (Bailey and Lopez de Prado, 2014): the probability that the
+    true Sharpe ratio is above zero, after allowing for (a) non-normal returns and
+    (b) the fact that this is the best of N tried specifications.
+
+    The benchmark SR0 is the expected maximum Sharpe ratio of N trials whose true
+    Sharpe is zero, given the observed spread (variance) of the trial Sharpe ratios:
+        SR0 = sqrt(V) * [ (1 - g) z(1 - 1/N) + g z(1 - 1/(N e)) ],  g = Euler-Mascheroni
+    Then
+        DSR = Phi( (SR - SR0) sqrt(T - 1) / sqrt(1 - skew SR + (kurt - 1)/4 SR^2) )
+    All Sharpe ratios are per-period (daily), not annualised.
+    """
+    from scipy.stats import kurtosis, norm, skew
+
+    r = r.dropna()
+    T = len(r)
+    sr = r.mean() / r.std()
+    trials = np.asarray(trial_sharpes_daily, dtype=float)
+    N = n_trials or len(trials)
+    V = trials.var(ddof=1)
+    g = 0.5772156649
+    sr0 = np.sqrt(V) * ((1 - g) * norm.ppf(1 - 1 / N) + g * norm.ppf(1 - 1 / (N * np.e)))
+    g3, g4 = skew(r), kurtosis(r, fisher=False)
+    denom = np.sqrt(1 - g3 * sr + (g4 - 1) / 4 * sr ** 2)
+    dsr = norm.cdf((sr - sr0) * np.sqrt(T - 1) / denom)
+    psr0 = norm.cdf(sr * np.sqrt(T - 1) / denom)     # probabilistic SR vs zero, no deflation
+    return {"sr_daily": float(sr), "sr_annual": float(sr * np.sqrt(TRADING_DAYS)),
+            "sr0_annual": float(sr0 * np.sqrt(TRADING_DAYS)), "n_trials": int(N),
+            "psr": float(psr0), "dsr": float(dsr)}

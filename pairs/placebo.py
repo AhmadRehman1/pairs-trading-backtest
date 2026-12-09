@@ -35,38 +35,45 @@ def _stack_paths(pair_paths: dict):
     PA = np.full((n, Tmax), np.nan)
     PB = np.full((n, Tmax), np.nan)
     Z = np.full((n, Tmax), np.nan)
-    beta = np.zeros(n)
+    BETA = np.ones((n, Tmax))
     length = np.zeros(n, dtype=int)
     for i, k in enumerate(keys):
         p = pair_paths[k]
         T = len(p["pa"])
         PA[i, :T], PB[i, :T] = p["pa"], p["pb"]
-        with np.errstate(invalid="ignore", divide="ignore"):
-            Z[i, :T] = (np.log(p["pa"]) - p["beta"] * np.log(p["pb"]) - p["alpha"]
-                        - p["mu"]) / p["sigma"]
-        beta[i], length[i] = p["beta"], T
-    return {k: i for i, k in enumerate(keys)}, PA, PB, Z, beta, length
+        if p.get("z") is not None:              # Kalman variant: stored signal and hedge
+            Z[i, :T] = p["z"]
+            BETA[i, :T] = np.clip(np.nan_to_num(p["beta_path"], nan=p["beta"]), 0.25, 4.0)
+        else:
+            with np.errstate(invalid="ignore", divide="ignore"):
+                Z[i, :T] = (np.log(p["pa"]) - p["beta"] * np.log(p["pb"]) - p["alpha"]
+                            - p["mu"]) / p["sigma"]
+            BETA[i, :T] = p["beta"]
+        length[i] = T
+    return {k: i for i, k in enumerate(keys)}, PA, PB, Z, BETA, length
 
 
-def trade_pnl(PA, PB, beta, path, e, x, d):
+def trade_pnl(PA, PB, BETA, path, e, x, d):
+    """Buy-and-hold P&L; the hedge ratio is the one in force on the entry day."""
     with np.errstate(invalid="ignore"):
         ra = PA[path, x] / PA[path, e] - 1
         rb = PB[path, x] / PB[path, e] - 1
-    pnl = d * (ra - beta[path] * rb) / (1 + beta[path])
+    b = BETA[path, e]
+    pnl = d * (ra - b * rb) / (1 + b)
     return np.nan_to_num(pnl)
 
 
 def run_placebo(trades: pd.DataFrame, pair_paths: dict, trade_cost: pd.Series,
                 n_iter: int = 5000, seed: int = 42, chunk: int = 500) -> dict:
     rng = np.random.default_rng(seed)
-    index, PA, PB, Z, beta, length = _stack_paths(pair_paths)
+    index, PA, PB, Z, BETA, length = _stack_paths(pair_paths)
 
     path = np.array([index[(p, s)] for p, s in zip(trades["period"], trades["slot"])])
     L = trades["days"].to_numpy().astype(int)
     cost = trade_cost.to_numpy()
 
     # Real trades, recomputed with the closed form as a consistency check on the engine.
-    real_gross = trade_pnl(PA, PB, beta, path, trades["entry_idx"].to_numpy(),
+    real_gross = trade_pnl(PA, PB, BETA, path, trades["entry_idx"].to_numpy(),
                            trades["exit_idx"].to_numpy(), trades["dir"].to_numpy())
     real_net = real_gross - cost
     real_stat = real_net.mean()
@@ -84,7 +91,7 @@ def run_placebo(trades: pd.DataFrame, pair_paths: dict, trade_cost: pd.Series,
                 d = np.where(np.nan_to_num(z) > 0, -1, 1)
             else:
                 d = rng.choice([-1, 1], size=(m, len(L)))
-            net = trade_pnl(PA, PB, beta, path[None, :], e, x, d) - cost[None, :]
+            net = trade_pnl(PA, PB, BETA, path[None, :], e, x, d) - cost[None, :]
             stats.append(net.mean(axis=1))
             hits.append((net > 0).mean(axis=1))
         stats = np.concatenate(stats)

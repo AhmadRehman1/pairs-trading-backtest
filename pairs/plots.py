@@ -137,3 +137,72 @@ def holding_vs_half_life(trades: pd.DataFrame, path):
     ax.set_title("Holding period in half-life units")
     ax.legend(fontsize=8)
     _save(fig, path)
+
+
+# ---------------------------------------------------------------------------
+# Study 2
+# ---------------------------------------------------------------------------
+def variant_sharpes(tab: pd.DataFrame, primary_row: pd.Series, sr0_annual: float, path):
+    """Net Sharpe with an approximate 95% interval (SR +/- 1.96 / sqrt(years))."""
+    names = ["Study 1 primary"] + list(tab.index)
+    sr = [primary_row["net_sharpe"]] + list(tab["net_sharpe"].astype(float))
+    years = [16.0] + [
+        (pd.Timestamp("2026-12-08") - pd.Timestamp(s)).days / 365.25 for s in tab["start"]]
+    half = [1.96 / np.sqrt(y) for y in years]
+    fig, ax = plt.subplots(figsize=(6.4, 3.3))
+    y = np.arange(len(names))[::-1]
+    ax.errorbar(sr, y, xerr=half, fmt="o", color=BLUE, ecolor=BLUE, elinewidth=1.4,
+                capsize=3, ms=5)
+    ax.plot(sr[0], y[0], "o", color=ORANGE, ms=6)
+    ax.axvline(0, color=INK2, lw=0.8)
+    ax.axvline(sr0_annual, color=ORANGE, lw=1.2, ls="--")
+    ax.text(sr0_annual, y[0] + 0.55, f" best-of-N under null: {sr0_annual:.2f}", fontsize=7.5,
+            color=INK, va="bottom")
+    ax.set_yticks(y, names)
+    ax.set_xlabel("Net Sharpe ratio (annualised) with ~95% interval")
+    ax.set_title("No pre-registered variant is distinguishable from zero")
+    ax.grid(axis="y", visible=False)
+    ax.set_ylim(-0.7, len(names) - 0.2)
+    _save(fig, path)
+
+
+def persistence_bars(tab: pd.DataFrame, path):
+    t = tab.dropna(subset=["oos_coint_rate"])
+    fig, ax = plt.subplots(figsize=(6.4, 2.6))
+    x = np.arange(len(t))
+    ax.bar(x, t["oos_coint_rate"].astype(float) * 100, color=BLUE, width=0.55)
+    ax.axhline(5, color=ORANGE, lw=1.5, ls="--")
+    ax.text(len(t) - 0.5, 5.4, "5% = chance", color=INK, fontsize=7.5, ha="right", va="bottom")
+    ax.set_xticks(x, [n.split(" ", 1)[0] for n in t.index])
+    for i, v in enumerate(t["oos_coint_rate"].astype(float) * 100):
+        ax.text(i, v + 0.4, f"{v:.0f}%", ha="center", fontsize=7.5)
+    ax.set_ylabel("Still cointegrated\nin trading period (%)")
+    ax.set_title("Out-of-sample persistence of selected pairs")
+    ax.margins(y=0.2)
+    _save(fig, path)
+
+
+def variant_equity(series: dict, path):
+    colors = [BLUE, ORANGE, AQUA, "#f2a600"]
+    fig, ax = plt.subplots(figsize=(6.4, 2.9))
+    for (name, r), c in zip(series.items(), colors):
+        w = ((1 + r).cumprod() - 1) * 100
+        ax.plot(w.index, w, color=c, label=name, lw=1.4)
+    ax.axhline(0, color=INK2, lw=0.8)
+    ax.set_ylabel("Cumulative net return (%)")
+    ax.set_title("Selected Study 2 variants, net of costs")
+    ax.legend(fontsize=7.5, loc="upper left", ncol=2)
+    _save(fig, path)
+
+
+def pit_coverage_chart(cov: pd.DataFrame, path):
+    fig, ax = plt.subplots(figsize=(4.4, 2.6))
+    ax.plot(cov.index, cov["current_only"] * 100, color=ORANGE, marker="o", ms=3,
+            label="Current constituents only (Study 1)")
+    ax.plot(cov.index, cov["point_in_time"] * 100, color=BLUE, marker="o", ms=3,
+            label="+ former members on Yahoo (V6)")
+    ax.set_ylabel("% of actual index members")
+    ax.set_title("Universe coverage of the true S&P 500")
+    ax.set_ylim(40, 102)
+    ax.legend(fontsize=7.5, loc="lower right")
+    _save(fig, path)
