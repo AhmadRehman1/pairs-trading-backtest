@@ -1,0 +1,38 @@
+{
+  "n_pairs_per_dgp": 50000,
+  "mc_se_at_5pct": 0.0009746794344808964,
+  "sidak_5pct_range_null": [
+    0.03354,
+    0.05882
+  ],
+  "best_raw_5pct_range_null": [
+    0.06422,
+    0.10726
+  ],
+  "fixed_5pct_range_null": [
+    0.04394,
+    0.06282
+  ],
+  "sidak_minus_fixed_at_5pct": {
+    "N1 independent random walks (T=252)": -0.007380000000000005,
+    "N2 correlated increments, rho=0.5 (T=252)": -0.009000000000000001,
+    "N3 correlated increments, rho=0.9 (T=252)": -0.015960000000000002,
+    "N4 unequal volatility (3:1) (T=252)": -0.006780000000000001,
+    "N5 drifts (+0.10, -0.05 %/day) (T=252)": -0.004839999999999997,
+    "N6 fat tails, t(3) increments (T=252)": -0.004340000000000004,
+    "N7 GARCH(1,1) increments (T=252)": -0.0040000000000000036,
+    "N8 AR(1) increments, phi=+0.3 (T=252)": -0.005159999999999998,
+    "N9 AR(1) increments, phi=-0.3 (T=252)": -0.005080000000000001,
+    "N10 rho=0.9 + GARCH + unequal vol (T=252)": -0.01774,
+    "N1 independent random walks (T=504)": -0.007300000000000001,
+    "N2 correlated increments, rho=0.5 (T=504)": -0.009440000000000004,
+    "N3 correlated increments, rho=0.9 (T=504)": -0.016439999999999996,
+    "N4 unequal volatility (3:1) (T=504)": -0.006760000000000002,
+    "N5 drifts (+0.10, -0.05 %/day) (T=504)": -0.0034199999999999994,
+    "N6 fat tails, t(3) increments (T=504)": -0.006379999999999997,
+    "N7 GARCH(1,1) increments (T=504)": -0.0053400000000000045,
+    "N8 AR(1) increments, phi=+0.3 (T=504)": -0.007440000000000002,
+    "N9 AR(1) increments, phi=-0.3 (T=504)": -0.006760000000000002,
+    "N10 rho=0.9 + GARCH + unequal vol (T=504)": -0.01668
+  }
+}

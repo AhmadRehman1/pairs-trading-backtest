@@ -2,6 +2,7 @@
 Cross-study synthesis for the combined paper (docs/paper.md).
 
     python synthesis.py            # needs research.py, research2.py and research3.py outputs
+    python synthesis.py --spec original   # see pairs/spec.py
 
 Reads only saved results (plus Study 3's cached walk-forward for its daily returns) and writes
 results/synthesis/: the table of all 24 specifications tried, the deflated Sharpe ratio of the
@@ -20,10 +21,15 @@ import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 
 from pairs import analytics as an
+from pairs import spec as specmod
 from pairs.plots import BLUE, ORANGE, AQUA  # noqa: F401  (also applies the shared rcParams)
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "results" / "synthesis"
+SPEC = specmod.from_argv()
+OUT = specmod.results_dir(SPEC, "synthesis")
+S1 = specmod.results_dir(SPEC, "study1")
+S2 = specmod.results_dir(SPEC, "study2")
+S3 = specmod.results_dir(SPEC, "study3")
 OUT.mkdir(parents=True, exist_ok=True)
 END = pd.Timestamp("2026-12-08")
 YELLOW = "#f2a600"
@@ -35,26 +41,26 @@ def years_since(start: str) -> float:
 
 def all_trials() -> pd.DataFrame:
     rows = []
-    rob = pd.read_csv(ROOT / "results/tables/robustness.csv", index_col=0)
+    rob = pd.read_csv(S1 / "tables/robustness.csv", index_col=0)
     for name, r in rob.iterrows():
         start = "2012-01-03" if name == "Formation 2 years" else "2011-01-03"
         rows.append(("Study 1", name, r.net_sharpe, r.t_nw_net, r.trades / years_since(start)))
-    hold = pd.read_csv(ROOT / "results/tables/holding_rules.csv", index_col=0)
+    hold = pd.read_csv(S1 / "tables/holding_rules.csv", index_col=0)
     for name, r in hold.iterrows():
         if "primary" in name:
             continue
         rows.append(("Study 1", f"Hold: {name}", r.net_sharpe, r.t_nw, r.trades / years_since("2011-01-03")))
-    v = pd.read_csv(ROOT / "results/study2/tables/variants.csv", index_col=0)
+    v = pd.read_csv(S2 / "tables/variants.csv", index_col=0)
     for name, r in v.iterrows():
         rows.append(("Study 2", name, r.net_sharpe, r.t_nw_net, r.trades / years_since(r.start)))
-    s3 = json.loads((ROOT / "results/study3/partA/summary.json").read_text())
+    s3 = json.loads((S3 / "partA/summary.json").read_text())
     rows.append(("Study 3", "S&P 1500 + ETFs, FDR + persistence", s3["portfolio_net_sharpe"],
                  s3["portfolio_t_nw"], s3["trades_per_year"]))
     return pd.DataFrame(rows, columns=["study", "spec", "net_sharpe", "t_nw", "trades_per_year"])
 
 
 def study3_daily_net() -> pd.Series:
-    res = pickle.loads((ROOT / "data/study3_partA_result.pkl").read_bytes())
+    res = pickle.loads((ROOT / f"data/study3_partA_result{specmod.cache_suffix(SPEC)}.pkl").read_bytes())
     return res.daily["gross"] - res.daily["cost"]
 
 
@@ -86,9 +92,9 @@ def fig_frequency(t: pd.DataFrame, sr0: float, path: Path):
 
 
 def fig_episodes(path: Path):
-    s1 = pd.read_csv(ROOT / "results/tables/yearly.csv", index_col=0)["net"]
-    s2 = pd.read_csv(ROOT / "results/study2/tables/yearly_net.csv", index_col=0)
-    s3 = pd.read_csv(ROOT / "results/study3/partA/yearly.csv", index_col=0)["portfolio_net"]
+    s1 = pd.read_csv(S1 / "tables/yearly.csv", index_col=0)["net"]
+    s2 = pd.read_csv(S2 / "tables/yearly_net.csv", index_col=0)
+    s3 = pd.read_csv(S3 / "partA/yearly.csv", index_col=0)["portfolio_net"]
     rows = {"Study 1 primary": s1, "V3 FDR": s2["V3 FDR"], "V5 Kalman": s2["V5 Kalman hedge"],
             "V7 ETFs": s2["V7 ETFs"], "V7b ETFs + persistence": s2["V7b ETFs + persistence"],
             "Study 3": s3}

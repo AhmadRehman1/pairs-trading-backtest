@@ -2,6 +2,7 @@
 Study 3, Part A: historical replication of the frozen Study 3 strategy (NOT confirmatory).
 
     python research3.py            # add --reuse to skip the walk-forward if cached
+    python research3.py --spec original   # see pairs/spec.py
 
 Per docs/preregistration_study3.md, the results are used only to
   1. apply the stop rule (mean net per-trade return <= 0 -> no forward test),
@@ -26,13 +27,16 @@ import statsmodels.api as sm
 from pairs import analytics as an
 from pairs import backtest as bt
 from pairs import data, placebo, plots, universes
+from pairs import spec as specmod
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "results" / "study3" / "partA"
+SPEC = specmod.from_argv()
+OUT = specmod.results_dir(SPEC, "study3") / "partA"
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Frozen Study 3 strategy (docs/preregistration_study3.md)
-STUDY3 = bt.Config(n_pairs=50, fdr_q=0.05, persist_lags=(126, 252), group_by="sector")
+STUDY3 = bt.Config(n_pairs=50, fdr_q=0.05, persist_lags=(126, 252), group_by="sector",
+                   pair_pvalue=specmod.pair_pvalue(SPEC))
 
 
 def clustered_t(x: pd.Series, groups: pd.Series) -> float:
@@ -54,7 +58,7 @@ def main():
     print(f"Universe: {len(cons)} instruments; prices for "
           f"{int(prices.notna().any().sum())}")
 
-    cache = ROOT / "data" / "study3_partA_result.pkl"     # data/ is git-ignored
+    cache = ROOT / "data" / f"study3_partA_result{specmod.cache_suffix(SPEC)}.pkl"     # data/ is git-ignored
     if cache.exists() and "--reuse" in sys.argv:
         res = pickle.loads(cache.read_bytes())
     else:
@@ -81,6 +85,7 @@ def main():
     pl = placebo.run_placebo(tr, res.pair_paths, tr["cost"], n_iter=5000) if n >= 30 else None
 
     summary = {
+        "spec": SPEC,
         "decision": "STOP: no forward test (mu_h <= 0)" if stop else "PROCEED to forward test",
         "trades": n,
         "trades_per_year": n / years,

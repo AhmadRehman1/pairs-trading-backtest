@@ -52,3 +52,15 @@ persistence rate, formation versus trading-period half-life, and placebo percent
 
 No parameter in this file is changed after results are seen. Any extra analysis is labelled
 exploratory and does not count toward the success criteria.
+
+## Correction notice (14 December 2026)
+
+*Added after the study was completed. The plan above is unchanged.*
+
+The selection step screened pairs at p < 0.05 on the better of two Engle-Granger
+orientations, while the screening counts and the Benjamini-Hochberg step of V3 used one
+fixed orientation per pair. All Study 2 variants were rerun with a Šidák-adjusted
+pair-level p-value. The results as registered and first run are kept as the original
+specification and reported alongside the corrected ones: see
+`docs/correction_orientation.md`. This is reported as a deviation (a bug fix that changes
+results), with before and after numbers.

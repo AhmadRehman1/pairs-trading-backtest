@@ -3,6 +3,7 @@ S&P 500 within-sector pairs trading: walk-forward research run.
 
     python research.py              # full run (first run downloads ~500 tickers)
     python research.py --quick      # skip the robustness grid, 1,000 placebo draws
+    python research.py --spec original   # the original (uncorrected) selection; see pairs/spec.py
 
 Writes tables to results/tables/, figures to results/figures/ and headline numbers to
 results/summary.json. The research note in docs/ is written from these outputs.
@@ -23,10 +24,13 @@ import pandas as pd
 from pairs import analytics as an
 from pairs import backtest as bt
 from pairs import data, placebo, plots
+from pairs import spec as specmod
 
 ROOT = Path(__file__).resolve().parent
-TAB = ROOT / "results" / "tables"
-FIG = ROOT / "results" / "figures"
+SPEC = specmod.from_argv()
+RES = specmod.results_dir(SPEC, "study1")
+TAB = RES / "tables"
+FIG = RES / "figures"
 TAB.mkdir(parents=True, exist_ok=True)
 FIG.mkdir(parents=True, exist_ok=True)
 
@@ -34,6 +38,7 @@ FIG.mkdir(parents=True, exist_ok=True)
 PRIMARY = bt.Config(
     formation_days=252, trading_days=126, n_pairs=20, selection="coint",
     pmax=0.05, entry_z=2.0, exit_z=0.0, stop_z=None, hold_rule="ou", hold_mult=3.0,
+    pair_pvalue=specmod.pair_pvalue(SPEC),
 )
 BASE_COSTS = an.Costs(commission_bps=1.0, half_spread_bps=2.0, borrow_bps_pa=50.0)
 
@@ -50,7 +55,7 @@ def perf_row(res: bt.Result, costs: an.Costs) -> dict:
 
 
 def main(quick: bool = False):
-    summary = {}
+    summary = {"spec": SPEC}
     print("Loading data...")
     cons = data.load_constituents()
     prices = data.clean_prices(data.load_prices(cons["yahoo"].tolist()))
@@ -96,6 +101,9 @@ def main(quick: bool = False):
     summary["screening"] = {
         "avg_tests": float(scr["n_tests"].mean()),
         "avg_p05": float(scr["n_p05"].mean()),
+        "avg_p05_fixed": float(scr["n_p05_fixed"].mean()),
+        "avg_p05_best_raw": float(scr["n_p05_best_raw"].mean()),
+        "avg_p05_sidak": float(scr["n_p05_sidak"].mean()),
         "avg_expected_false": float(scr["expected_false_p05"].mean()),
         "avg_bh": float(scr["n_bh05"].mean()),
         "periods_with_zero_bh": int((scr["n_bh05"] == 0).sum()),
@@ -230,7 +238,7 @@ def main(quick: bool = False):
         save(rob_tab, "robustness", ".4f")
         summary["robustness"] = rob_tab.to_dict(orient="index")
 
-    (ROOT / "results" / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
+    (RES / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
     print("\nHeadline (net of costs):")
     print(perf["Net of costs"].round(4).to_string())
     print(f"\nBreakeven execution cost: {be:.2f} bp per side")
@@ -242,4 +250,5 @@ def main(quick: bool = False):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
-    main(**vars(ap.parse_args()))
+    ap.add_argument("--spec", choices=specmod.SPECS, default="corrected")
+    main(quick=ap.parse_args().quick)

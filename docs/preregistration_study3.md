@@ -113,3 +113,29 @@ Part A results do **not** change any parameter above.
 
 No change to any parameter, cost or rule after this commit. Bug fixes that change results
 are reported with before and after numbers. Any additional analysis is labelled exploratory.
+
+## Amendment 1 (14 December 2026, before the first decision date)
+
+*Added after registration. Everything above is unchanged.*
+
+A methodological issue was found in the selection step shared by all three studies: pairs
+were screened at p < 0.05 on the better of the two Engle-Granger orientations, while the
+Benjamini-Hochberg step and the screening counts used one fixed orientation per pair. The
+screen was therefore more permissive than its stated threshold, and the FDR step was not
+calibrated to the p-values it was applied to. Details and simulations:
+`docs/correction_orientation.md`.
+
+The forward test is amended as follows. This was decided on 14 December 2026, before the
+first decision date (31 December 2026) and before any forward-test data existed.
+
+1. **Selection.** Each pair's p-value is the Šidák-adjusted better-orientation p-value,
+   1 − (1 − min(p₁, p₂))². It is used for the p < 0.05 cut, for Benjamini-Hochberg at
+   q = 0.05 over every test in the window, and for the screening counts. The persistence
+   filter is unchanged (it re-tests the traded orientation only). Every other element of
+   the frozen strategy is unchanged.
+2. **Part A, stop rule and N\*.** Part A is rerun with the amended selection
+   (`python research3.py --spec corrected`, outputs in `results/corrected/study3/partA/`).
+   The pre-registered stop rule and the N\* formula are applied to that rerun, not to the
+   original Part A. If the stop rule triggers, there is no forward test.
+3. **Reporting.** The original Part A is kept and reported as the original specification
+   alongside the corrected one.
