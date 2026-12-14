@@ -119,3 +119,10 @@ def test_spec_argument_parsing():
     assert "corrected" in specmod.results_dir("corrected", "study1").parts
     with pytest.raises(SystemExit):
         specmod.from_argv(["--spec", "other"])
+
+
+def test_original_rerun_spec_keeps_published_results_untouched():
+    assert specmod.pair_pvalue("original_rerun") == "original"
+    d = specmod.results_dir("original_rerun", "study1")
+    assert "original_rerun" in d.parts and d != specmod.results_dir("original", "study1")
+    assert specmod.cache_suffix("original_rerun") == "_original_rerun"

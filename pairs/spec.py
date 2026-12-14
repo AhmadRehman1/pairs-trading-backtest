@@ -3,6 +3,9 @@ Which selection specification a research run uses, and where its results go.
 
     --spec corrected   (default) pair-level Sidak p-value, results under results/corrected/
     --spec original    Studies 1-3 as first run, results in their original places
+    --spec original_rerun   the original selection rerun on today's data cache, results
+                       under results/original_rerun/ (so the published originals stay
+                       untouched, and original vs corrected can be compared on identical data)
 
 The original results are kept, unmodified, as the original specification. See
 docs/correction_orientation.md.
@@ -14,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPECS = ("corrected", "original")
+SPECS = ("corrected", "original", "original_rerun")
 
 
 def from_argv(argv: list[str] | None = None) -> str:
@@ -34,7 +37,7 @@ def from_argv(argv: list[str] | None = None) -> str:
 
 
 def pair_pvalue(spec: str) -> str:
-    return "sidak" if spec == "corrected" else "original"
+    return "sidak" if spec == "corrected" else "original"   # original, original_rerun
 
 
 def results_dir(spec: str, study: str) -> Path:
@@ -42,8 +45,8 @@ def results_dir(spec: str, study: str) -> Path:
     if spec == "original":
         return ROOT / "results" / {"study1": "", "study2": "study2", "study3": "study3",
                                    "synthesis": "synthesis"}[study]
-    return ROOT / "results" / "corrected" / study
+    return ROOT / "results" / spec / study
 
 
 def cache_suffix(spec: str) -> str:
-    return "" if spec == "original" else "_corrected"
+    return "" if spec == "original" else f"_{spec}"
