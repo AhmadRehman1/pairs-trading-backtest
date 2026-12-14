@@ -45,12 +45,13 @@ any Study 2 code ran.
 Eight pre-registered variants were tested: sub-industry pairing, a 2-year persistence filter,
 false-discovery-rate control, a Kalman hedge ratio, a point-in-time (survivorship-corrected)
 universe, and a 60-ETF universe with and without persistence. The bar for success was a
-Newey-West *t* ≥ 2 **and** a deflated Sharpe ratio ≥ 0.95, counting all 23 specifications
-across both studies as trials.
+Newey-West *t* ≥ 2 **and** a deflated Sharpe ratio ≥ 0.95, counting all 24 specifications
+across the three studies as trials.
 
 - **No variant passes.** The best are ETFs + persistence (net Sharpe 0.35, *t* = 1.95,
-  DSR 0.32) and FDR selection (0.53, *t* = 1.79, DSR 0.64). The best of 23 zero-edge
-  strategies would be expected to show a Sharpe ratio of about 0.44 by chance.
+  DSR 0.32) and FDR selection (0.53, *t* = 1.79, DSR 0.64). The best of 24 zero-edge
+  specifications would be expected to show a Sharpe ratio of about 0.43 by chance
+  (assuming independent tests).
 - **Strict selection makes the signal real but rare.** The ±2σ entry beats 99.7–99.96% of
   random-timing placebos (it was at the 21st percentile in Study 1), with breakevens of
   18–51 bp. But those variants trade only 69–127 times in 16–25 years.
