@@ -139,3 +139,7 @@ first decision date (31 December 2026) and before any forward-test data existed.
    original Part A. If the stop rule triggers, there is no forward test.
 3. **Reporting.** The original Part A is kept and reported as the original specification
    alongside the corrected one.
+4. **Result of the rerun (17 December 2026).** The corrected Part A
+   (`results/corrected/study3/partA/summary.json`) has 43 trades with mean net per-trade
+   return +35.3 bp (s.d. 265 bp), so the stop rule does not trigger and the forward test
+   proceeds. N\* = 1,396.

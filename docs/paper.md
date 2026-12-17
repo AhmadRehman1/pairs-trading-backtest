@@ -8,6 +8,8 @@
 
 </div>
 
+<div class="abstract"><b>Correction (December 2026).</b> The selection step screened each pair on the better of its two Engle-Granger orientations at p &lt; 0.05, while the screening counts and the Benjamini-Hochberg step used one fixed orientation. The screen was therefore more permissive than its stated 5% threshold. The results in this paper are kept as the <b>original specification</b>. Every affected study was rerun with a Šidák-adjusted pair-level p-value, whose calibration was checked by simulation; the corrected and original results are compared in Appendix C and in <code>docs/correction_orientation.md</code>. Individual numbers move in both directions; no conclusion changes.</div>
+
 ## 1. Introduction
 
 Pairs trading is the textbook statistical arbitrage. Find two securities whose prices move together, wait for the spread between them to diverge, and bet on convergence. Gatev, Goetzmann and Rouwenhorst (2006, "GGR") documented excess returns of about 11% a year for US equity pairs in 1962–2002. Later work found those profits declining (Do and Faff, 2010) and found that cointegration-based selection performs no better than GGR's distance method (Rad, Low and Faff, 2016). The cointegration version remains the most taught: an Engle-Granger test identifies pairs whose spread is stationary, and an Ornstein-Uhlenbeck (OU) model of that spread sets entry, exit and holding period.
@@ -53,7 +55,7 @@ Following GGR, a 252-day *formation* window is used to screen pairs and estimate
 
 ### 3.3 Selection
 
-For each eligible pair in both orderings, OLS of log *A* on log *B* gives the hedge ratio β. An ADF test with one lag and no constant on the residual gives a MacKinnon *p*-value. The test is vectorised (one batched regression per window) and matches `statsmodels.coint` to eight significant figures. Candidates need *p* < 0.05, 0.25 ≤ β ≤ 4, and an OU half-life between 1 and 63 days. A near-zero β means one leg is stationary on its own, which is not a hedged pair. Candidates are ranked on the sum of their *p*-value rank and half-life rank, and the top 20 are traded (50 in Study 3). The repairs in Studies 2 and 3 tighten this step (Sections 5 and 6).
+For each eligible pair in both orderings, OLS of log *A* on log *B* gives the hedge ratio β. An ADF test with one lag and no constant on the residual gives a MacKinnon *p*-value. The test is vectorised (one batched regression per window) and matches `statsmodels.coint` to eight significant figures. Candidates need *p* < 0.05 in the better of the two orientations (in the original specification; see the correction notice and Appendix C), 0.25 ≤ β ≤ 4, and an OU half-life between 1 and 63 days. A near-zero β means one leg is stationary on its own, which is not a hedged pair. Candidates are ranked on the sum of their *p*-value rank and half-life rank, and the top 20 are traded (50 in Study 3). The repairs in Studies 2 and 3 tighten this step (Sections 5 and 6).
 
 ### 3.4 OU model, trading rule and accounting
 
@@ -96,7 +98,7 @@ There is no detectable edge even before costs. A gross *t* of 0.54 over 16 years
 <img class="full" src="../results/figures/screening.png" style="width:72%">
 <div class="cap">Figure 1. Per formation window: pairs with Engle-Granger p < 0.05, the number expected if 5% of tests are false positives, and the number surviving Benjamini-Hochberg control at a 5% false discovery rate.</div>
 
-The screen is a large multiple-testing problem (Figure 1). In an average window 513 of 7,864 within-sector pairs have *p* < 0.05, against **393 expected by chance**. Only 2.6 survive Benjamini-Hochberg control at a 5% false discovery rate, and in 19 of 32 windows none do. The top-20 ranking therefore mostly picks the luckiest false positives. The trading-period data confirm it. Only **7.5%** of selected pairs are still cointegrated at 5% when traded, barely above the 5% false-positive rate, and the median trading-period *p*-value is 0.42.
+The screen is a large multiple-testing problem (Figure 1). In an average window 513 of 7,864 within-sector pairs have *p* < 0.05, against **393 expected by chance**. (This count uses one fixed orientation per pair. Trading used the better of the two orientations, which passes 772 pairs per window on the same data; see Appendix C.) Only 2.6 survive Benjamini-Hochberg control at a 5% false discovery rate, and in 19 of 32 windows none do. The top-20 ranking therefore mostly picks the luckiest false positives. The trading-period data confirm it. Only **7.5%** of selected pairs are still cointegrated at 5% when traded, barely above the 5% false-positive rate, and the median trading-period *p*-value is 0.42.
 
 Ranking on speed adds a winner's curse. The formation half-life of selected pairs (median 4.2 days) is the shortest of thousands of noisy estimates, and the same spreads revert with a median half-life of about **16 days** once traded (Figure 2). Because the holding period is set in units of the formation half-life, 81% of trades end at the time stop rather than converging. The 15% that converge gain 4.1% on average; those that time out lose 0.7%.
 
@@ -302,6 +304,7 @@ Rad, H., Low, R. and Faff, R. (2016). The profitability of pairs trading strateg
 
 - V5's observation variance was mis-specified at registration. V5 is reported as registered; X1, which fixes it, is labelled exploratory.
 - Study 2's sub-period table was added after the results were seen and is labelled exploratory.
+- **Orientation correction (December 2026).** Candidates were screened on the better of two Engle-Granger orientations, while counts and BH used one fixed orientation. All Engle-Granger specifications were rerun with a Šidák-adjusted pair-level p-value, and the original specification was rerun on the same data for comparison (Appendix C). The Study 3 forward test was amended before its first decision date to use the corrected rule (Amendment 1 to its pre-registration).
 - Study 3's ETF grouping puts Korea and Taiwan with developed markets, against MSCI's classification. This was frozen at registration and is reported unchanged.
 
 **Bugs found while running Study 3** (neither changes an earlier result):
@@ -309,7 +312,7 @@ Rad, H., Low, R. and Faff, R. (2016). The profitability of pairs trading strateg
 - A constant price series made the batched ADF regression singular. It is now treated as "no test".
 - A Wikipedia footnote marker was attached to one ticker.
 
-**Checks.** Fifteen unit tests cover:
+**Checks.** Twenty-four unit tests cover:
 
 - the Engle-Granger implementation against statsmodels;
 - OU recovery on simulated data;
@@ -320,7 +323,8 @@ Rad, H., Low, R. and Faff, R. (2016). The profitability of pairs trading strateg
 - Kalman tracking and causality;
 - the persistence filter;
 - the deflated Sharpe ratio;
-- per-leg costs and degenerate inputs.
+- per-leg costs and degenerate inputs;
+- the pair-level p-value: the original specification reproduces the pre-correction code, the corrected one uses the adjusted p-value for the cut, BH and counts, and its null rejection rate.
 
 The engine's defaults reproduce Study 1 trade-for-trade. The forward-test harness reproduced Part A's trades exactly in a dry run.
 
@@ -330,6 +334,31 @@ The engine's defaults reproduce Study 1 trade-for-trade. The forward-test harnes
 - `python research2.py` (Study 2)
 - `python research3.py` (Study 3 Part A)
 - `python synthesis.py` (Section 7)
+- Each of the four commands above takes `--spec corrected` (default since the correction, writes `results/corrected/`), `--spec original_rerun` (original selection, writes `results/original_rerun/`) or `--spec original` (original selection, overwrites the published results)
+- `python calibration.py` (null and power simulations for the pair-level p-value)
 - `python forward.py update` (daily, from 31 December 2026), then `status` and `evaluate`
 - `python -m pytest -q`
 - `python docs/build_note.py` (builds the PDFs)
+
+## Appendix C. Correction: pair-level p-value
+
+Engle-Granger was run in both orientations of each pair and the better one was traded, so each pair had two chances to pass a nominal 5% test. Under the null, the better-orientation p-value falls below 0.05 for 6.4–10.7% of pairs across ten simulated processes (8.6% for independent random walks over 252 days). The correction uses p<sub>pair</sub> = 1 − (1 − min(p₁, p₂))² for the cut, the Benjamini-Hochberg step and the counts. In simulation its rejection rate is below that of a single fixed-orientation test in all 20 null cases, but not always below 5%: under GARCH volatility clustering it is 5.9%, because the Engle-Granger test itself over-rejects there (6.3%). It costs power: a pair with a 10-day half-life passes 35% of the time instead of 50% over one year.
+
+All Engle-Granger specifications were rerun on data downloaded on 16 December 2026, once with each rule. Both columns below use the same data; the published results above are the original rule on the original data.
+
+| | Original (rerun) | Corrected |
+|:--|--:|--:|
+| Study 1: pairs passing per window (393 expected by chance) | 513 fixed / 772 traded rule | 424 |
+| Study 1: net Sharpe (NW *t*), trades | −0.04 (−0.18), 1,233 | −0.02 (−0.08), 1,237 |
+| Study 1: selected pairs cointegrated out of sample | 7.3% | 7.3% |
+| Study 2 V3 FDR: net Sharpe (*t*), DSR | 0.53 (1.79), 0.64 | 0.38 (1.55), 0.46 |
+| Study 2 V6 point-in-time: net Sharpe (*t*) | 0.07 (0.29) | 0.18 (0.75) |
+| Study 2 V7b ETFs + persistence: net Sharpe (*t*), DSR | 0.36 (2.00), 0.34 | 0.32 (1.95), 0.33 |
+| Study 2 variants passing the bar | 0 of 8 | 0 of 8 |
+| Study 3 Part A: trades, mean net per trade (*t*) | 48, +20.4 bp (0.51) | 43, +35.3 bp (1.06) |
+| Study 3 Part A: *N*\* | 4,184 | 1,396 |
+| Largest \|*t*\| of 24 trials / SR₀ | 2.00 / 0.43 | 1.95 / 0.41 |
+
+<div class="cap">Table C1. Original versus corrected selection, same data (sample to 16 December 2026). Full tables: docs/correction_orientation.md.</div>
+
+The correction lowers the net Sharpe ratio of most specifications and raises it for some (V6, Study 1, Study 3), as expected when a selection rule changes which marginal pairs are traded. The original-rule rerun does not reproduce the published Study 3 Part A (48 trades against 88, with about 23% fewer tests per window): the wide universe is rebuilt from current constituent lists and price histories, and with so few selected pairs its per-trade figures are sensitive to the data vintage. No conclusion of the paper changes: no specification passes, no *t*-statistic across 24 trials exceeds about 2, and selected pairs still mostly stop being cointegrated once traded.
