@@ -37,7 +37,11 @@ from pairs import data, placebo, universes
 ROOT = Path(__file__).resolve().parent
 FIRST_DECISION = "2026-12-31"
 DEADLINE = "2031-12-31"
-STUDY3 = bt.Config(n_pairs=50, fdr_q=0.05, persist_lags=(126, 252), group_by="sector")
+# Amended 14 Dec 2026, before the first decision date and before any forward data
+# existed: pairs are selected on the Sidak-adjusted pair-level p-value. See
+# docs/preregistration_study3.md (Amendment 1) and docs/correction_orientation.md.
+STUDY3 = bt.Config(n_pairs=50, fdr_q=0.05, persist_lags=(126, 252), group_by="sector",
+                   pair_pvalue="sidak")
 HISTORY_START = "2023-06-01"         # enough for 252-day formation + 252-day persistence lag
 
 
@@ -47,7 +51,8 @@ def paths(root: Path) -> dict:
 
 
 def load_n_star(root: Path) -> int | None:
-    f = ROOT / "results" / "study3" / "partA" / "summary.json"
+    # N* comes from the Part A rerun under the amended (corrected) selection rule.
+    f = ROOT / "results" / "corrected" / "study3" / "partA" / "summary.json"
     if not f.exists():
         return None
     return json.loads(f.read_text()).get("N_star")

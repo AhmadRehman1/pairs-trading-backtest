@@ -3,6 +3,7 @@ Study 2: pre-registered tests of fixes to the selection step, a Kalman hedge, a
 point-in-time universe and an ETF universe. See docs/preregistration_study2.md.
 
     python research2.py            # needs research.py to have been run first (Study 1 trials)
+    python research2.py --spec original   # see pairs/spec.py
 
 Writes results/study2/ (tables, figures, summary.json).
 """
@@ -19,14 +20,17 @@ from pairs import analytics as an
 from pairs import backtest as bt
 from pairs import data, placebo, universes
 from pairs import plots
+from pairs import spec as specmod
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "results" / "study2"
+SPEC = specmod.from_argv()
+OUT = specmod.results_dir(SPEC, "study2")
+S1 = specmod.results_dir(SPEC, "study1")
 TAB, FIG = OUT / "tables", OUT / "figures"
 TAB.mkdir(parents=True, exist_ok=True)
 FIG.mkdir(parents=True, exist_ok=True)
 
-PRIMARY = bt.Config()                                   # Study 1 primary specification
+PRIMARY = bt.Config(pair_pvalue=specmod.pair_pvalue(SPEC))   # Study 1 primary specification
 COSTS = an.Costs(1.0, 2.0, 50.0)
 N_PLACEBO = 5000
 
@@ -58,7 +62,7 @@ def save(df, name, fmt=".4f"):
 
 def study1_trial_sharpes() -> dict:
     """Daily net Sharpe ratios of the 14 Study 1 specifications (trials for the DSR)."""
-    t1 = ROOT / "results" / "tables"
+    t1 = S1 / "tables"
     hold = pd.read_csv(t1 / "holding_rules.csv", index_col=0)["net_sharpe"]
     rob = pd.read_csv(t1 / "robustness.csv", index_col=0)["net_sharpe"]
     s = {f"S1 {k}": v for k, v in rob.items()}
@@ -153,7 +157,7 @@ def main():
     sr0 = next(iter(dsr.values()))["sr0_annual"]
 
     # Reference row: Study 1 primary, same accounting
-    p1 = pd.read_csv(ROOT / "results" / "tables" / "robustness.csv", index_col=0).loc["Primary"]
+    p1 = pd.read_csv(S1 / "tables" / "robustness.csv", index_col=0).loc["Primary"]
 
     # Factor and regime checks on the ETF variant (different asset class, worth checking)
     market = data.load_market()
@@ -188,7 +192,7 @@ def main():
     save(pd.DataFrame(sub).T, "subperiods")
     plots.pit_coverage_chart(coverage, FIG / "pit_coverage.png")
 
-    summary = {"variants": tab.to_dict(orient="index"), "sr0_annual": sr0,
+    summary = {"spec": SPEC, "variants": tab.to_dict(orient="index"), "sr0_annual": sr0,
                "n_trials": len(trials), "study1_trials": s1,
                "pit_coverage": coverage.to_dict(orient="index"),
                "pit_former": pit_report["status"].value_counts().to_dict(),

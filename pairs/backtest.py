@@ -61,6 +61,15 @@ class Config:
                                       # ending this many days before the decision date
     hedge: str = "static"             # "static" (formation OLS), "kalman", "kalman_mle"
     kalman_delta: float = 1e-4
+    # --- Correction (Dec 2026) ---
+    # How a pair's Engle-Granger p-value is formed. EG is run in both orientations
+    # (y on x and x on y) and the better one is traded, so the pair has two chances
+    # to pass. "sidak" adjusts for that: p_pair = 1 - (1 - min(p_yx, p_xy))^2, and the
+    # same adjusted p-values feed the p < pmax cut, the BH/FDR step and the screening
+    # counts. "original" reproduces Studies 1-3 as first run: the raw better-orientation
+    # p-value is traded at p < pmax, while counts and BH use one fixed (alphabetical)
+    # orientation. See docs/correction_orientation.md.
+    pair_pvalue: str = "sidak"
 
     def label(self) -> str:
         return (f"{self.selection} N={self.n_pairs} F={self.formation_days} "
@@ -91,7 +100,7 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config,
     """
     cik = dict(zip(universe["yahoo"], universe["cik"]))
     sector = dict(zip(universe["yahoo"], universe["sector"]))
-    cands, n_tests, pvals_fixed = [], 0, []
+    cands, n_tests, pvals_fixed, pvals_min = [], 0, [], []
 
     for sec, grp in universe.groupby(cfg.group_by):
         cols = [t for t in grp["yahoo"] if t in logp.columns]
@@ -100,16 +109,25 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config,
         sub = logp[cols]
         if cfg.selection == "coint":
             eg = stats.engle_granger_matrix(sub, lags=cfg.adf_lags)
-            eg = eg[[cik[a] != cik[b] for a, b in zip(eg["y"], eg["x"])]]
-            # For the multiple-testing count, use one fixed orientation per pair
-            # (y alphabetically first) so each unordered pair contributes one p-value.
+            eg = eg[[cik[a] != cik[b] for a, b in zip(eg["y"], eg["x"])]].copy()
+            eg["key"] = [tuple(sorted(k)) for k in zip(eg["y"], eg["x"])]
+            # One p-value per unordered pair, for counts and BH:
+            #   fixed: the orientation with y alphabetically first (original spec);
+            #   sidak: the better orientation, adjusted for the two looks.
             fixed = eg[eg["y"] < eg["x"]]
+            pmin = eg.groupby("key")["pvalue"].min()
             n_tests += len(fixed)
             pvals_fixed.append(fixed["pvalue"].values)
-            # For trading, keep the better-fitting orientation of each pair.
+            pvals_min.append(pmin.values)
+            # For trading, keep the better-fitting orientation of each pair (among those
+            # with a usable hedge ratio).
             eg = eg[(eg["beta"] >= cfg.beta_min) & (eg["beta"] <= cfg.beta_max)]
-            eg["key"] = [tuple(sorted(k)) for k in zip(eg["y"], eg["x"])]
             eg = eg.sort_values("pvalue").drop_duplicates("key")
+            eg["pvalue_raw"] = eg["pvalue"]
+            if cfg.pair_pvalue == "sidak":
+                eg["pvalue"] = sidak2(eg["pvalue_raw"].values)
+            elif cfg.pair_pvalue != "original":
+                raise ValueError(f"unknown pair_pvalue {cfg.pair_pvalue!r}")
             eg = eg[eg["pvalue"] < cfg.pmax]
             cands.append(eg.assign(sector=eg["y"].map(sector), group=sec))
         else:
@@ -125,12 +143,20 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config,
     cand = pd.concat(cands, ignore_index=True) if cands else pd.DataFrame()
     screening = {"n_tests": n_tests}
     if cfg.selection == "coint":
-        allp = np.concatenate(pvals_fixed) if pvals_fixed else np.array([])
+        pfix = np.concatenate(pvals_fixed) if pvals_fixed else np.array([])
+        pmin = np.concatenate(pvals_min) if pvals_min else np.array([])
+        psid = sidak2(pmin)
+        # allp: the per-pair p-values this specification counts and runs BH on.
+        allp = psid if cfg.pair_pvalue == "sidak" else pfix
         screening.update({
             "n_p05": int((allp < 0.05).sum()),
             "expected_false_p05": 0.05 * len(allp),
             "n_bh05": stats.benjamini_hochberg(allp, 0.05),
             "n_bonferroni": int((allp < 0.05 / max(len(allp), 1)).sum()),
+            # All three per-pair counts, whatever the specification, for comparison.
+            "n_p05_fixed": int((pfix < 0.05).sum()),
+            "n_p05_best_raw": int((pmin < 0.05).sum()),
+            "n_p05_sidak": int((psid < 0.05).sum()),
         })
     if cfg.selection == "coint" and cfg.fdr_q is not None and not cand.empty:
         p_sorted = np.sort(allp[np.isfinite(allp)])
@@ -164,6 +190,14 @@ def select_pairs(logp: pd.DataFrame, universe: pd.DataFrame, cfg: Config,
     top = cand.sort_values(["score", "half_life"]).head(cfg.n_pairs).reset_index(drop=True)
     screening["n_candidates"] = len(cand)
     return top, screening
+
+
+def sidak2(p: np.ndarray) -> np.ndarray:
+    """Sidak adjustment for the better of two looks: 1 - (1 - p)^2 (= 2p - p^2).
+    Exact under independence; its calibration for the two dependent EG orientations is
+    checked by simulation in calibration.py (results/corrected/calibration/)."""
+    p = np.asarray(p, dtype=float)
+    return 1.0 - (1.0 - p) ** 2
 
 
 def _persistence_filter(cand: pd.DataFrame, history: pd.DataFrame, cfg: Config) -> pd.DataFrame:
