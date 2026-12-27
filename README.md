@@ -29,6 +29,10 @@ individual study notes are [`research_note.pdf`](docs/research_note.pdf) (Study 
   typical window, against 393 expected by chance. Only 7.5% of selected pairs are still
   cointegrated when traded, and their median half-life goes from 4 days in formation to 16 out
   of sample.
+- **A tighter cut-off does not help** (exploratory, added later at a reader's suggestion). Following
+  every screened pair, not only the traded ones, 7–7.5% are cointegrated over the next six months whether
+  the cut-off is p < 0.05 or p < 0.0001. The rate for all pairs tested is about 6%.
+  See `cutoff_persistence.py` and [`results/cutoff_persistence/`](results/cutoff_persistence/cutoffs.md).
 - **No alpha.** The FF5 + momentum alpha is −0.17%/yr (*t* = −0.42). Market beta is small (0.013)
   but significant, and the strategy loses on the market's worst days.
 - **Robustness.** Ten alternative specifications (portfolio size, entry threshold, stop-loss,
@@ -180,6 +184,7 @@ research.py       Study 1: end-to-end run producing every table and figure in no
 research2.py      Study 2: pre-registered variants, writes results/study2/
 research3.py      Study 3 Part A: wide-universe replication, writes results/study3/partA/
 forward.py        Study 3 Part B: frozen forward test (update / status / evaluate)
+cutoff_persistence.py  exploratory: does a tighter p-value cut-off find more persistent pairs?
 synthesis.py      cross-study figures and the 24-trial table for the paper, writes results/synthesis/
 tests/            unit tests
 results/          tables, figures and summary.json from the latest run
